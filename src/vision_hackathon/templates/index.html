@@ -7,14 +7,133 @@
   <style>
     body { margin: 0; background: #111; color: #eee; font-family: system-ui, sans-serif;
            display: flex; flex-direction: column; align-items: center; min-height: 100vh; }
-    h1 { font-size: 1.1rem; font-weight: 500; margin: 1rem; }
-    img { max-width: calc(100vw - 32px); max-height: calc(100vh - 6rem); border-radius: 6px; background: #000; }
-    a { color: #8ab4f8; margin: .75rem; font-size: .9rem; }
+    header { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; align-items: center;
+             justify-content: center; padding: .75rem 16px; }
+    h1 { font-size: 1.1rem; font-weight: 500; margin: 0; }
+    label { font-size: .9rem; cursor: pointer; user-select: none; }
+    .swatch { display: inline-block; width: .7em; height: .7em; border-radius: 2px; margin-right: .3em; }
+    #stats { font-size: .8rem; color: #999; font-variant-numeric: tabular-nums; }
+    #view { max-width: calc(100vw - 32px); max-height: calc(100vh - 9rem); border-radius: 6px; background: #000; }
+    #stream { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+    #summary { min-height: 2.5rem; margin: .75rem 16px; text-align: center; font-size: 1rem; }
+    .chip { display: inline-block; padding: .2rem .6rem; margin: .2rem; border-radius: 999px; background: #262626; }
+    a { color: #8ab4f8; font-size: .9rem; margin-bottom: 1rem; }
   </style>
 </head>
 <body>
-  <h1>Live preview</h1>
-  <img src="/stream.mjpg" alt="Live camera stream">
+  <header>
+    <h1>Live preview</h1>
+    <label><input type="checkbox" data-mode="objects"><span class="swatch" style="background:#4fc3f7"></span>Objects</label>
+    <label><input type="checkbox" data-mode="gestures"><span class="swatch" style="background:#ffb74d"></span>Gestures</label>
+    <label><input type="checkbox" data-mode="poses"><span class="swatch" style="background:#81c784"></span>Pose</label>
+    <span id="stats">waiting for detections…</span>
+  </header>
+  <canvas id="view"></canvas>
+  <img id="stream" src="/stream.mjpg" alt="">
+  <div id="summary"></div>
   <a href="/snapshot.jpg" download="snapshot.jpg">Save snapshot</a>
+
+  <script>
+    const ROTATE = {{ rotate }};
+    const COLORS = { objects: "#4fc3f7", gestures: "#ffb74d", poses: "#81c784" };
+    const GESTURE_EMOJI = {
+      Thumb_Up: "👍", Thumb_Down: "👎", Victory: "✌️", Open_Palm: "✋",
+      Closed_Fist: "✊", Pointing_Up: "☝️", ILoveYou: "🤟",
+    };
+    const HAND_EDGES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],
+      [11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+    const POSE_EDGES = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],
+      [23,25],[25,27],[24,26],[26,28],[27,31],[28,32],[27,29],[28,30],[15,19],[16,20],
+      [0,2],[0,5],[2,7],[5,8],[9,10]];
+
+    const img = document.getElementById("stream");
+    const canvas = document.getElementById("view");
+    const ctx = canvas.getContext("2d");
+    let results = { objects: [], hands: [], poses: [] };
+
+    // Draw the MJPEG frame rotated, then overlay the latest detections in rotated space.
+    function draw() {
+      const w = img.naturalWidth, h = img.naturalHeight;
+      if (w && h) {
+        const sideways = ROTATE === 90 || ROTATE === 270;
+        const cw = sideways ? h : w, ch = sideways ? w : h;
+        if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
+        ctx.save();
+        ctx.translate(cw / 2, ch / 2);
+        ctx.rotate(ROTATE * Math.PI / 180);
+        ctx.drawImage(img, -w / 2, -h / 2);
+        ctx.restore();
+        drawResults(cw, ch);
+      }
+      requestAnimationFrame(draw);
+    }
+
+    function label(text, x, y, color) {
+      ctx.font = `${Math.round(canvas.width / 32)}px system-ui, sans-serif`;
+      const pad = 4, tw = ctx.measureText(text).width, th = parseInt(ctx.font);
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y - th - pad * 2, tw + pad * 2, th + pad * 2);
+      ctx.fillStyle = "#111";
+      ctx.fillText(text, x + pad, y - pad - th * 0.15);
+    }
+
+    function skeleton(points, edges, color, cw, ch, minVis = 0) {
+      ctx.strokeStyle = color; ctx.fillStyle = color;
+      ctx.lineWidth = Math.max(2, cw / 200);
+      for (const [a, b] of edges) {
+        const p = points[a], q = points[b];
+        if ((p[2] ?? 1) < minVis || (q[2] ?? 1) < minVis) continue;
+        ctx.beginPath(); ctx.moveTo(p[0] * cw, p[1] * ch); ctx.lineTo(q[0] * cw, q[1] * ch); ctx.stroke();
+      }
+      for (const p of points) {
+        if ((p[2] ?? 1) < minVis) continue;
+        ctx.beginPath(); ctx.arc(p[0] * cw, p[1] * ch, ctx.lineWidth * 1.5, 0, 2 * Math.PI); ctx.fill();
+      }
+    }
+
+    function drawResults(cw, ch) {
+      for (const o of results.objects) {
+        const [x, y, w, h] = o.box;
+        ctx.strokeStyle = COLORS.objects; ctx.lineWidth = Math.max(2, cw / 250);
+        ctx.strokeRect(x * cw, y * ch, w * cw, h * ch);
+        label(`${o.label} ${Math.round(o.score * 100)}%`, x * cw, Math.max(y * ch, 30), COLORS.objects);
+      }
+      for (const pose of results.poses) skeleton(pose, POSE_EDGES, COLORS.poses, cw, ch, 0.5);
+      for (const hand of results.hands) {
+        skeleton(hand.landmarks, HAND_EDGES, COLORS.gestures, cw, ch);
+        if (hand.gesture !== "None") {
+          const [x, y] = hand.landmarks[0];
+          label(`${GESTURE_EMOJI[hand.gesture] ?? ""} ${hand.gesture.replace("_", " ")}`, x * cw, y * ch + 40, COLORS.gestures);
+        }
+      }
+    }
+
+    function summarize() {
+      const chips = [];
+      const counts = {};
+      for (const o of results.objects) counts[o.label] = (counts[o.label] ?? 0) + 1;
+      for (const [name, n] of Object.entries(counts)) chips.push(n > 1 ? `${n}× ${name}` : name);
+      for (const h of results.hands) if (h.gesture !== "None") chips.push(`${GESTURE_EMOJI[h.gesture] ?? ""} ${h.gesture.replace("_", " ")}`);
+      if (results.poses.length) chips.push(`${results.poses.length} pose${results.poses.length > 1 ? "s" : ""}`);
+      document.getElementById("summary").innerHTML = chips.map(c => `<span class="chip">${c}</span>`).join("");
+    }
+
+    new EventSource("/events").onmessage = (e) => {
+      results = JSON.parse(e.data);
+      document.getElementById("stats").textContent = `detection ${results.fps ?? "–"} fps`;
+      summarize();
+    };
+
+    const boxes = document.querySelectorAll("input[data-mode]");
+    fetch("/api/modes").then(r => r.json()).then(modes => {
+      boxes.forEach(b => b.checked = modes[b.dataset.mode]);
+    });
+    boxes.forEach(b => b.addEventListener("change", () => {
+      fetch("/api/modes", { method: "POST", headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ [b.dataset.mode]: b.checked }) });
+    }));
+
+    requestAnimationFrame(draw);
+  </script>
 </body>
 </html>

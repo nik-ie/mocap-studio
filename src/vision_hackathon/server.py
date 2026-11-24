@@ -1,19 +1,23 @@
-"""Flask app serving an MJPEG live preview of the Pi camera."""
+"""Flask app serving an MJPEG live preview of the Pi camera with MediaPipe overlays."""
 
 import argparse
 import atexit
+import json
+import logging
+from pathlib import Path
 
-from flask import Flask, Response, render_template
+from flask import Flask, Response, jsonify, render_template, request
 
 from vision_hackathon.camera import Camera
+from vision_hackathon.vision import Vision
 
 
-def create_app(camera: Camera) -> Flask:
+def create_app(camera: Camera, vision: Vision) -> Flask:
     app = Flask(__name__)
 
     @app.route("/")
     def index():
-        return render_template("index.html")
+        return render_template("index.html", rotate=vision.rotate)
 
     @app.route("/stream.mjpg")
     def stream():
@@ -31,6 +35,22 @@ def create_app(camera: Camera) -> Flask:
     def snapshot():
         return Response(camera.buffer.wait_frame(), mimetype="image/jpeg")
 
+    @app.route("/events")
+    def events():
+        def generate():
+            while True:
+                yield f"data: {json.dumps(vision.wait_results())}\n\n"
+
+        return Response(generate(), mimetype="text/event-stream")
+
+    @app.route("/api/modes", methods=["GET", "POST"])
+    def modes():
+        if request.method == "POST":
+            for name, on in request.get_json().items():
+                if name in vision.enabled:
+                    vision.enabled[name] = bool(on)
+        return jsonify(vision.enabled)
+
     return app
 
 
@@ -41,13 +61,19 @@ def main():
     parser.add_argument("--width", type=int, default=1280)
     parser.add_argument("--height", type=int, default=720)
     parser.add_argument("--fps", type=int, default=30)
+    parser.add_argument("--rotate", type=int, default=90, choices=[0, 90, 180, 270],
+                        help="clockwise rotation to apply to the camera image")
+    parser.add_argument("--models-dir", type=Path, default=Path("models"))
     args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO)
 
     camera = Camera(args.width, args.height, args.fps)
+    vision = Vision(camera, args.models_dir, args.rotate)
     camera.start()
     atexit.register(camera.stop)
+    vision.start()
 
-    app = create_app(camera)
+    app = create_app(camera, vision)
     app.run(host=args.host, port=args.port, threaded=True)
 
 

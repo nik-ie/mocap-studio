@@ -1128,12 +1128,14 @@ source = { editable = "." }
 dependencies = [
     { name = "flask" },
     { name = "mediapipe" },
+    { name = "opencv-contrib-python" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "flask", specifier = ">=3.0" },
     { name = "mediapipe", specifier = ">=1.2.3" },
+    { name = "opencv-contrib-python", specifier = ">=5.1.0.95" },
 ]
 
 [[package]]

@@ -10,6 +10,14 @@ Live preview of the Raspberry Pi 4 camera in the browser, with MediaPipe running
   Uses [asl-landmark-mlp](https://huggingface.co/nocontextdoruk/asl-landmark-mlp) by Doruk Doğular,
   trained on the ASL-HG dataset (Pranto et al., 2026). **Licence: CC BY-NC 4.0** (non-commercial,
   attribution required); the model is downloaded at runtime, not committed.
+- **Motion** – dense optical flow following
+  [Foundations of Computer Vision, ch. 48](https://visionbook.mit.edu/optical_flow.html):
+  coarse-to-fine Lucas-Kanade on a Gaussian pyramid (σ=1 blur, `[1,-8,0,8,-1]/12` derivatives,
+  warp-and-refine), shown as **arrows** or the Baker et al. (Middlebury) **colour code**
+  (hue = direction, saturation = speed, legend in the corner). With **Kalman** on, each pixel's
+  velocity is tracked by a Kalman filter whose measurement information is the LK structure tensor,
+  so edges only update the motion across them (aperture problem); off shows raw per-frame-pair flow
+  masked by the book's Harris reliability test `det(A) - 0.05 tr(A)² > 2`. See `motion.py`.
 
 The video is a full-rate MJPEG stream from `rpicam-vid`; inference runs separately on half-res
 frames and its results are pushed to the browser over server-sent events and drawn on a canvas.
@@ -54,4 +62,4 @@ sudo systemctl enable --now vision-hackathon
 - `/stream.mjpg` – raw MJPEG stream
 - `/snapshot.jpg` – latest frame
 - `/events` – detection results (SSE, JSON, coordinates normalised to the rotated frame)
-- `/api/modes` – GET/POST `{"objects": bool, "gestures": bool, "poses": bool, "signs": bool}`
+- `/api/modes` – GET/POST `{"objects", "gestures", "poses", "signs", "motion", "kalman": bool}`

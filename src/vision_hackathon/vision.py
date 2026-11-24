@@ -42,7 +42,7 @@ class Vision:
         self.camera = camera
         self.rotate = rotate
         self.enabled = {name: True for name in MODELS}
-        self.results = {}
+        self.results = {"objects": [], "gestures": [], "poses": [], "fps": {}}
         self.condition = Condition()
 
         video = vision.RunningMode.VIDEO
@@ -68,64 +68,76 @@ class Vision:
         )
 
     def start(self):
-        Thread(target=self._loop, daemon=True).start()
+        # One thread per task: MediaPipe releases the GIL, so they run on separate cores.
+        for name, run in [
+            ("objects", self._objects),
+            ("gestures", self._gestures),
+            ("poses", self._poses),
+        ]:
+            Thread(target=self._loop, args=(name, run), daemon=True).start()
 
     def wait_results(self, timeout=5.0):
         with self.condition:
             self.condition.wait(timeout)
             return self.results
 
-    def _loop(self):
+    def _loop(self, name, run):
         last = time.monotonic()
         while True:
+            if not self.enabled[name]:
+                self._publish(name, [], 0)
+                time.sleep(0.2)
+                continue
             try:
-                results = self._process()
+                frame = self.camera.capture_rgb()
+                if self.rotate in ROTATIONS:
+                    frame = cv2.rotate(frame, ROTATIONS[self.rotate])
+                image = mp.Image(image_format=mp.ImageFormat.SRGB, data=frame)
+                result = run(image, time.monotonic_ns() // 1_000_000)
             except Exception:
-                log.exception("Inference failed")
+                log.exception("%s inference failed", name)
                 time.sleep(1)
                 continue
             now = time.monotonic()
-            results["fps"] = round(1 / max(now - last, 1e-6), 1)
+            self._publish(name, result, 1 / max(now - last, 1e-6))
             last = now
-            with self.condition:
-                self.results = results
-                self.condition.notify_all()
 
-    def _process(self):
-        frame = self.camera.capture_rgb()
-        if self.rotate in ROTATIONS:
-            frame = cv2.rotate(frame, ROTATIONS[self.rotate])
-        height, width = frame.shape[:2]
-        image = mp.Image(image_format=mp.ImageFormat.SRGB, data=frame)
-        timestamp = time.monotonic_ns() // 1_000_000
-        results = {"objects": [], "hands": [], "poses": []}
+    def _publish(self, name, result, fps):
+        with self.condition:
+            self.results = {**self.results, name: result,
+                            "fps": {**self.results.get("fps", {}), name: round(fps, 1)}}
+            self.condition.notify_all()
 
-        if self.enabled["objects"]:
-            for det in self.object_detector.detect_for_video(image, timestamp).detections:
-                box = det.bounding_box
-                category = det.categories[0]
-                results["objects"].append({
-                    "label": category.category_name,
-                    "score": round(category.score, 2),
-                    "box": [box.origin_x / width, box.origin_y / height,
-                            box.width / width, box.height / height],
-                })
+    def _objects(self, image, timestamp):
+        objects = []
+        for det in self.object_detector.detect_for_video(image, timestamp).detections:
+            box = det.bounding_box
+            category = det.categories[0]
+            objects.append({
+                "label": category.category_name,
+                "score": round(category.score, 2),
+                "box": [round(box.origin_x / image.width, 3), round(box.origin_y / image.height, 3),
+                        round(box.width / image.width, 3), round(box.height / image.height, 3)],
+            })
+        return objects
 
-        if self.enabled["gestures"]:
-            result = self.gesture_recognizer.recognize_for_video(image, timestamp)
+    def _gestures(self, image, timestamp):
+        result = self.gesture_recognizer.recognize_for_video(image, timestamp)
+        return [
+            {
+                "gesture": gestures[0].category_name,
+                "score": round(gestures[0].score, 2),
+                "handedness": handedness[0].category_name,
+                "landmarks": [[round(lm.x, 3), round(lm.y, 3)] for lm in landmarks],
+            }
             for gestures, handedness, landmarks in zip(
                 result.gestures, result.handedness, result.hand_landmarks
-            ):
-                results["hands"].append({
-                    "gesture": gestures[0].category_name,
-                    "score": round(gestures[0].score, 2),
-                    "handedness": handedness[0].category_name,
-                    "landmarks": [[lm.x, lm.y] for lm in landmarks],
-                })
+            )
+        ]
 
-        if self.enabled["poses"]:
-            result = self.pose_landmarker.detect_for_video(image, timestamp)
-            for landmarks in result.pose_landmarks:
-                results["poses"].append([[lm.x, lm.y, lm.visibility] for lm in landmarks])
-
-        return results
+    def _poses(self, image, timestamp):
+        result = self.pose_landmarker.detect_for_video(image, timestamp)
+        return [
+            [[round(lm.x, 3), round(lm.y, 3), round(lm.visibility, 2)] for lm in landmarks]
+            for landmarks in result.pose_landmarks
+        ]

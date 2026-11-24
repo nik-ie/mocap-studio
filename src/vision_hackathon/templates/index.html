@@ -49,7 +49,7 @@
     const img = document.getElementById("stream");
     const canvas = document.getElementById("view");
     const ctx = canvas.getContext("2d");
-    let results = { objects: [], hands: [], poses: [] };
+    let results = { objects: [], gestures: [], poses: [], fps: {} };
 
     // Draw the MJPEG frame rotated, then overlay the latest detections in rotated space.
     function draw() {
@@ -99,7 +99,7 @@
         label(`${o.label} ${Math.round(o.score * 100)}%`, x * cw, Math.max(y * ch, 30), COLORS.objects);
       }
       for (const pose of results.poses) skeleton(pose, POSE_EDGES, COLORS.poses, cw, ch, 0.5);
-      for (const hand of results.hands) {
+      for (const hand of results.gestures) {
         skeleton(hand.landmarks, HAND_EDGES, COLORS.gestures, cw, ch);
         if (hand.gesture !== "None") {
           const [x, y] = hand.landmarks[0];
@@ -113,14 +113,15 @@
       const counts = {};
       for (const o of results.objects) counts[o.label] = (counts[o.label] ?? 0) + 1;
       for (const [name, n] of Object.entries(counts)) chips.push(n > 1 ? `${n}× ${name}` : name);
-      for (const h of results.hands) if (h.gesture !== "None") chips.push(`${GESTURE_EMOJI[h.gesture] ?? ""} ${h.gesture.replace("_", " ")}`);
+      for (const h of results.gestures) if (h.gesture !== "None") chips.push(`${GESTURE_EMOJI[h.gesture] ?? ""} ${h.gesture.replace("_", " ")}`);
       if (results.poses.length) chips.push(`${results.poses.length} pose${results.poses.length > 1 ? "s" : ""}`);
       document.getElementById("summary").innerHTML = chips.map(c => `<span class="chip">${c}</span>`).join("");
     }
 
     new EventSource("/events").onmessage = (e) => {
       results = JSON.parse(e.data);
-      document.getElementById("stats").textContent = `detection ${results.fps ?? "–"} fps`;
+      document.getElementById("stats").textContent = Object.entries(results.fps)
+        .filter(([, fps]) => fps > 0).map(([name, fps]) => `${name} ${fps} fps`).join(" · ");
       summarize();
     };
 

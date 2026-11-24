@@ -5,6 +5,11 @@ Live preview of the Raspberry Pi 4 camera in the browser, with MediaPipe running
 - **Objects** – EfficientDet-Lite0 (80 COCO classes: person, cup, phone, laptop, …)
 - **Gestures** – hand landmarks + 👍 👎 ✌️ ✋ ✊ ☝️ 🤟
 - **Pose** – body skeleton for up to 2 people
+- **Sign (ASL)** – static fingerspelling letters A–Z and digits 0–9, typed into a text bar when a
+  sign is held for ~0.8 s (J and Z involve motion, so only their end pose is recognised).
+  Uses [asl-landmark-mlp](https://huggingface.co/nocontextdoruk/asl-landmark-mlp) by Doruk Doğular,
+  trained on the ASL-HG dataset (Pranto et al., 2026). **Licence: CC BY-NC 4.0** (non-commercial,
+  attribution required); the model is downloaded at runtime, not committed.
 
 The video is a full-rate MJPEG stream from `rpicam-vid`; inference runs separately on half-res
 frames and its results are pushed to the browser over server-sent events and drawn on a canvas.
@@ -49,4 +54,4 @@ sudo systemctl enable --now vision-hackathon
 - `/stream.mjpg` – raw MJPEG stream
 - `/snapshot.jpg` – latest frame
 - `/events` – detection results (SSE, JSON, coordinates normalised to the rotated frame)
-- `/api/modes` – GET/POST `{"objects": bool, "gestures": bool, "poses": bool}`
+- `/api/modes` – GET/POST `{"objects": bool, "gestures": bool, "poses": bool, "signs": bool}`

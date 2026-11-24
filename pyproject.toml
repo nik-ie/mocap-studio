@@ -8,6 +8,7 @@ dependencies = [
     "flask>=3.0",
     # mediapipe >= 1.0 wheels need ARMv8 crypto extensions, which the Pi 4 lacks.
     "mediapipe==0.10.18",
+    "onnxruntime>=1.32.0",
     "opencv-contrib-python",
 ]
 

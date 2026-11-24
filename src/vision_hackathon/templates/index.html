@@ -18,6 +18,14 @@
     #view { position: absolute; inset: 0; width: 100%; height: 100%; }
     #summary { min-height: 2.5rem; margin: .75rem 16px; text-align: center; font-size: 1rem; }
     .chip { display: inline-block; padding: .2rem .6rem; margin: .2rem; border-radius: 999px; background: #262626; }
+    #spelling { display: flex; align-items: center; gap: .75rem; margin: .75rem 16px 0;
+                max-width: calc(100vw - 32px); }
+    #spelling[hidden] { display: none; }
+    #spelled { min-width: 12ch; padding: .3rem .75rem; border-radius: 6px; background: #262626;
+               font: 1.4rem ui-monospace, monospace; letter-spacing: .1em; color: #ce93d8;
+               overflow-wrap: anywhere; }
+    #spelled .pending { opacity: .45; }
+    button { background: #333; color: #eee; border: 0; border-radius: 6px; padding: .4rem .8rem; cursor: pointer; }
     a { color: #8ab4f8; font-size: .9rem; margin-bottom: 1rem; }
   </style>
 </head>
@@ -27,18 +35,23 @@
     <label><input type="checkbox" data-mode="objects"><span class="swatch" style="background:#4fc3f7"></span>Objects</label>
     <label><input type="checkbox" data-mode="gestures"><span class="swatch" style="background:#ffb74d"></span>Gestures</label>
     <label><input type="checkbox" data-mode="poses"><span class="swatch" style="background:#81c784"></span>Pose</label>
+    <label><input type="checkbox" data-mode="signs"><span class="swatch" style="background:#ce93d8"></span>Sign (ASL)</label>
     <span id="stats">waiting for detections…</span>
   </header>
   <div id="stage">
     <img id="stream" src="/stream.mjpg" alt="Live camera stream">
     <canvas id="view"></canvas>
   </div>
+  <div id="spelling" hidden>
+    <span id="spelled"></span>
+    <button id="clear">Clear</button>
+  </div>
   <div id="summary"></div>
   <a href="/snapshot.jpg" download="snapshot.jpg">Save snapshot</a>
 
   <script>
     const ROTATE = {{ rotate }}, WIDTH = {{ width }}, HEIGHT = {{ height }};
-    const COLORS = { objects: "#4fc3f7", gestures: "#ffb74d", poses: "#81c784" };
+    const COLORS = { objects: "#4fc3f7", gestures: "#ffb74d", poses: "#81c784", signs: "#ce93d8" };
     const GESTURE_EMOJI = {
       Thumb_Up: "👍", Thumb_Down: "👎", Victory: "✌️", Open_Palm: "✋",
       Closed_Fist: "✊", Pointing_Up: "☝️", ILoveYou: "🤟",
@@ -60,7 +73,7 @@
     function layout() {
       const sideways = ROTATE === 90 || ROTATE === 270;
       const fw = sideways ? HEIGHT : WIDTH, fh = sideways ? WIDTH : HEIGHT;
-      const maxW = window.innerWidth - 32, maxH = window.innerHeight - 9 * 16;
+      const maxW = window.innerWidth - 32, maxH = window.innerHeight - 13 * 16;
       const scale = Math.min(maxW / fw, maxH / fh);
       const sw = Math.round(fw * scale), sh = Math.round(fh * scale);
       stage.style.width = `${sw}px`; stage.style.height = `${sh}px`;
@@ -74,8 +87,8 @@
       drawResults(canvas.width, canvas.height);
     }
 
-    function label(text, x, y, color) {
-      ctx.font = `${Math.round(canvas.width / 32)}px system-ui, sans-serif`;
+    function label(text, x, y, color, size = 1) {
+      ctx.font = `${Math.round(canvas.width / 32 * size)}px system-ui, sans-serif`;
       const pad = 4, tw = ctx.measureText(text).width, th = parseInt(ctx.font);
       ctx.fillStyle = color;
       ctx.fillRect(x, y - th - pad * 2, tw + pad * 2, th + pad * 2);
@@ -106,10 +119,15 @@
       }
       for (const pose of results.poses) skeleton(pose, POSE_EDGES, COLORS.poses, cw, ch, 0.5);
       for (const hand of results.gestures) {
-        skeleton(hand.landmarks, HAND_EDGES, COLORS.gestures, cw, ch);
-        if (hand.gesture !== "None") {
+        skeleton(hand.landmarks, HAND_EDGES, hand.gesture ? COLORS.gestures : COLORS.signs, cw, ch);
+        if (hand.gesture && hand.gesture !== "None") {
           const [x, y] = hand.landmarks[0];
           label(`${GESTURE_EMOJI[hand.gesture] ?? ""} ${hand.gesture.replace("_", " ")}`, x * cw, y * ch + 40, COLORS.gestures);
+        }
+        if (hand.sign) {
+          const xs = hand.landmarks.map(p => p[0]), ys = hand.landmarks.map(p => p[1]);
+          const top = Math.min(...ys) * ch - 8;
+          label(`${hand.sign} ${Math.round(hand.sign_score * 100)}%`, Math.min(...xs) * cw, Math.max(top, 60), COLORS.signs, 2);
         }
       }
     }
@@ -119,7 +137,7 @@
       const counts = {};
       for (const o of results.objects) counts[o.label] = (counts[o.label] ?? 0) + 1;
       for (const [name, n] of Object.entries(counts)) chips.push(n > 1 ? `${n}× ${name}` : name);
-      for (const h of results.gestures) if (h.gesture !== "None") chips.push(`${GESTURE_EMOJI[h.gesture] ?? ""} ${h.gesture.replace("_", " ")}`);
+      for (const h of results.gestures) if (h.gesture && h.gesture !== "None") chips.push(`${GESTURE_EMOJI[h.gesture] ?? ""} ${h.gesture.replace("_", " ")}`);
       if (results.poses.length) chips.push(`${results.poses.length} pose${results.poses.length > 1 ? "s" : ""}`);
       document.getElementById("summary").innerHTML = chips.map(c => `<span class="chip">${c}</span>`).join("");
     }
@@ -129,14 +147,39 @@
       document.getElementById("stats").textContent = Object.entries(results.fps)
         .filter(([, fps]) => fps > 0).map(([name, fps]) => `${name} ${fps} fps`).join(" · ");
       summarize();
+      spell();
       draw();
     };
+
+    // Fingerspelling: a letter is typed once it has been held confidently for HOLD_MS.
+    // It can repeat only after the hand changes sign or leaves; a long pause adds a space.
+    const HOLD_MS = 800, SPACE_MS = 1500, MIN_SCORE = 0.8;
+    const spelled = document.getElementById("spelled");
+    let text = "", candidate = null, since = 0, typed = false, lastSeen = 0;
+
+    function spell() {
+      const now = performance.now();
+      const hand = results.gestures.find(h => h.sign && h.sign_score >= MIN_SCORE);
+      if (!hand) {
+        candidate = null;
+        if (text && !text.endsWith(" ") && now - lastSeen > SPACE_MS) text += " ";
+      } else {
+        lastSeen = now;
+        if (hand.sign !== candidate) { candidate = hand.sign; since = now; typed = false; }
+        else if (!typed && now - since >= HOLD_MS) { text += candidate; typed = true; }
+      }
+      const pending = candidate && !typed ? `<span class="pending">${candidate}</span>` : "";
+      spelled.innerHTML = (text.slice(-40).replace(/ /g, "&nbsp;") || "") + pending || "&nbsp;";
+    }
+    document.getElementById("clear").addEventListener("click", () => { text = ""; spell(); });
 
     const boxes = document.querySelectorAll("input[data-mode]");
     fetch("/api/modes").then(r => r.json()).then(modes => {
       boxes.forEach(b => b.checked = modes[b.dataset.mode]);
+      document.getElementById("spelling").hidden = !modes.signs;
     });
     boxes.forEach(b => b.addEventListener("change", () => {
+      if (b.dataset.mode === "signs") document.getElementById("spelling").hidden = !b.checked;
       fetch("/api/modes", { method: "POST", headers: { "Content-Type": "application/json" },
                             body: JSON.stringify({ [b.dataset.mode]: b.checked }) });
     }));

@@ -1,4 +1,4 @@
-"""MediaPipe object detection, gesture recognition and pose estimation on camera frames."""
+"""MediaPipe object detection, gesture/ASL recognition and pose estimation on camera frames."""
 
 import logging
 import time
@@ -8,17 +8,22 @@ from threading import Condition, Thread
 
 import cv2
 import mediapipe as mp
+import numpy as np
+import onnxruntime as ort
 from mediapipe.tasks.python import BaseOptions
 from mediapipe.tasks.python import vision
 
 log = logging.getLogger(__name__)
 
-MODEL_URL = "https://storage.googleapis.com/mediapipe-models/"
+MEDIAPIPE_URL = "https://storage.googleapis.com/mediapipe-models/"
 MODELS = {
-    "objects": "object_detector/efficientdet_lite0/int8/latest/efficientdet_lite0.tflite",
-    "gestures": "gesture_recognizer/gesture_recognizer/float16/latest/gesture_recognizer.task",
-    "poses": "pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task",
+    "objects": MEDIAPIPE_URL + "object_detector/efficientdet_lite0/int8/latest/efficientdet_lite0.tflite",
+    "gestures": MEDIAPIPE_URL + "gesture_recognizer/gesture_recognizer/float16/latest/gesture_recognizer.task",
+    "poses": MEDIAPIPE_URL + "pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task",
+    # Static ASL letters/digits from hand landmarks, by Doruk Doğular (CC BY-NC 4.0).
+    "signs": "https://huggingface.co/nocontextdoruk/asl-landmark-mlp/resolve/main/mlp_asl.onnx",
 }
+ASL_CLASSES = list("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 ROTATIONS = {
     90: cv2.ROTATE_90_CLOCKWISE,
     180: cv2.ROTATE_180,
@@ -31,8 +36,31 @@ def ensure_model(name: str, model_dir: Path) -> Path:
     if not path.exists():
         model_dir.mkdir(parents=True, exist_ok=True)
         log.info("Downloading %s model to %s", name, path)
-        urllib.request.urlretrieve(MODEL_URL + MODELS[name], path)
+        urllib.request.urlretrieve(MODELS[name], path)
     return path
+
+
+class SignClassifier:
+    """Classifies a static ASL letter or digit from 21 hand landmarks."""
+
+    def __init__(self, model_path: Path):
+        self.session = ort.InferenceSession(str(model_path), providers=["CPUExecutionProvider"])
+        self.input = self.session.get_inputs()[0].name
+
+    def classify(self, landmarks, aspect: float):
+        """landmarks: normalised (x, y, z) per point; aspect: image width / height."""
+        pts = np.array(landmarks, dtype=np.float32)
+        pts[:, 0] *= aspect  # undo the non-square normalisation so the hand isn't squashed
+        pts -= pts[0]
+        pts /= np.linalg.norm(pts[9]) or 1.0
+        # Try the hand as-is and mirrored, so it works for either hand.
+        mirrored = pts * np.array([-1, 1, 1], dtype=np.float32)
+        batch = np.stack([pts.reshape(-1), mirrored.reshape(-1)])
+        logits = np.concatenate([self.session.run(None, {self.input: row[None]})[0] for row in batch])
+        probs = np.exp(logits - logits.max(axis=1, keepdims=True))
+        probs /= probs.sum(axis=1, keepdims=True)
+        row, idx = np.unravel_index(probs.argmax(), probs.shape)
+        return ASL_CLASSES[idx], float(probs[row, idx])
 
 
 class Vision:
@@ -61,6 +89,7 @@ class Vision:
                 base_options=base("gestures"), running_mode=video, num_hands=2,
             )
         )
+        self.sign_classifier = SignClassifier(ensure_model("signs", model_dir))
         self.pose_landmarker = vision.PoseLandmarker.create_from_options(
             vision.PoseLandmarkerOptions(
                 base_options=base("poses"), running_mode=video, num_poses=2,
@@ -84,7 +113,9 @@ class Vision:
     def _loop(self, name, run):
         last = time.monotonic()
         while True:
-            if not self.enabled[name]:
+            # Signs reuse the gesture recognizer's hand landmarks.
+            active = self.enabled[name] or (name == "gestures" and self.enabled["signs"])
+            if not active:
                 self._publish(name, [], 0)
                 time.sleep(0.2)
                 continue
@@ -123,17 +154,25 @@ class Vision:
 
     def _gestures(self, image, timestamp):
         result = self.gesture_recognizer.recognize_for_video(image, timestamp)
-        return [
-            {
-                "gesture": gestures[0].category_name,
-                "score": round(gestures[0].score, 2),
+        hands = []
+        for gestures, handedness, landmarks in zip(
+            result.gestures, result.handedness, result.hand_landmarks
+        ):
+            hand = {
                 "handedness": handedness[0].category_name,
                 "landmarks": [[round(lm.x, 3), round(lm.y, 3)] for lm in landmarks],
             }
-            for gestures, handedness, landmarks in zip(
-                result.gestures, result.handedness, result.hand_landmarks
-            )
-        ]
+            if self.enabled["gestures"]:
+                hand["gesture"] = gestures[0].category_name
+                hand["score"] = round(gestures[0].score, 2)
+            if self.enabled["signs"]:
+                sign, score = self.sign_classifier.classify(
+                    [[lm.x, lm.y, lm.z] for lm in landmarks], image.width / image.height
+                )
+                hand["sign"] = sign
+                hand["sign_score"] = round(score, 2)
+            hands.append(hand)
+        return hands
 
     def _poses(self, image, timestamp):
         result = self.pose_landmarker.detect_for_video(image, timestamp)

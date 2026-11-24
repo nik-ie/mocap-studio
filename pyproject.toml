@@ -4,7 +4,10 @@ version = "0.1.0"
 description = "Live Raspberry Pi camera preview served over HTTP"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["flask>=3.0"]
+dependencies = [
+    "flask>=3.0",
+    "mediapipe>=1.2.3",
+]
 
 [project.scripts]
 camera-server = "vision_hackathon.server:main"

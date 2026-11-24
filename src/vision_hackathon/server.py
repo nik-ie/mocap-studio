@@ -8,7 +8,7 @@ from pathlib import Path
 
 from flask import Flask, Response, jsonify, render_template, request
 
-from vision_hackathon.camera import Camera
+from vision_hackathon.camera import Camera, open_camera
 from vision_hackathon.vision import Vision
 
 
@@ -63,13 +63,19 @@ def main():
     parser.add_argument("--width", type=int, default=1280)
     parser.add_argument("--height", type=int, default=720)
     parser.add_argument("--fps", type=int, default=30)
-    parser.add_argument("--rotate", type=int, default=90, choices=[0, 90, 180, 270],
-                        help="clockwise rotation to apply to the camera image")
+    parser.add_argument("--camera", default=None,
+                        help="OpenCV camera index, video file or stream URL "
+                             "(default: rpicam-vid on a Pi, else webcam 0)")
+    parser.add_argument("--rotate", type=int, default=None, choices=[0, 90, 180, 270],
+                        help="clockwise rotation to apply to the camera image "
+                             "(default: 90 for the Pi camera, which is mounted sideways, else 0)")
     parser.add_argument("--models-dir", type=Path, default=Path("models"))
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
 
-    camera = Camera(args.width, args.height, args.fps)
+    camera = open_camera(args.camera, args.width, args.height, args.fps)
+    if args.rotate is None:
+        args.rotate = 90 if type(camera) is Camera else 0
     vision = Vision(camera, args.models_dir, args.rotate)
     camera.start()
     atexit.register(camera.stop)

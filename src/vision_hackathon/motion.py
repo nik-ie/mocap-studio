@@ -103,7 +103,7 @@ class KalmanFlow:
     information A·dt² / noise_var.
     """
 
-    def __init__(self, tau=1.0, q=400.0, noise_var=10.0, initial_var=1e4):
+    def __init__(self, tau=2.0, q=400.0, noise_var=1.0, initial_var=1e4):
         self.tau, self.q, self.noise_var, self.initial_var = tau, q, noise_var, initial_var
         self.reset()
 

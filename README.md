@@ -37,8 +37,22 @@ uv sync
 uv run camera-server        # http://<pi-ip>:8000
 ```
 
-Options: `--port`, `--width`, `--height`, `--fps`, `--rotate {0,90,180,270}` (default 90, for our
-sideways-mounted camera), `--models-dir`. Models are downloaded to `models/` on first run.
+## Running on a Mac (or any machine with a webcam)
+
+The same command works: without `rpicam-vid` on the PATH it falls back to OpenCV webcam 0.
+On macOS, the first run needs camera permission for your terminal app (System Settings →
+Privacy & Security → Camera), then restart the terminal.
+
+```sh
+uv sync
+uv run camera-server                          # built-in webcam, http://localhost:8000
+uv run camera-server --camera 1               # another camera
+uv run camera-server --camera clip.mp4        # loop a video file
+```
+
+Options: `--camera`, `--port`, `--width`, `--height`, `--fps`, `--rotate {0,90,180,270}` (default
+90 for the Pi camera, which is mounted sideways, else 0), `--models-dir`. Models are downloaded to
+`models/` on first run.
 
 ## Deploying from your laptop
 

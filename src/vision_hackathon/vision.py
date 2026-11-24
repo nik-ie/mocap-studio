@@ -1,5 +1,6 @@
 """MediaPipe object detection, gesture/ASL recognition and pose estimation on camera frames."""
 
+import base64
 import logging
 import time
 import urllib.request
@@ -13,6 +14,8 @@ import onnxruntime as ort
 from mediapipe.tasks.python import BaseOptions
 from mediapipe.tasks.python import vision
 
+from vision_hackathon.motion import KalmanFlow, OpticalFlow, harris
+
 log = logging.getLogger(__name__)
 
 MEDIAPIPE_URL = "https://storage.googleapis.com/mediapipe-models/"
@@ -24,6 +27,8 @@ MODELS = {
     "signs": "https://huggingface.co/nocontextdoruk/asl-landmark-mlp/resolve/main/mlp_asl.onnx",
 }
 ASL_CLASSES = list("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+MOTION_SCALE = 0.02  # motion is sent as int8 multiples of this, in frame widths per second
+MOTION_CELL = 4  # flow pixels per transmitted grid cell
 ROTATIONS = {
     90: cv2.ROTATE_90_CLOCKWISE,
     180: cv2.ROTATE_180,
@@ -69,7 +74,9 @@ class Vision:
     def __init__(self, camera, model_dir: Path, rotate: int = 0):
         self.camera = camera
         self.rotate = rotate
-        self.enabled = {name: True for name in MODELS}
+        self.enabled = {name: True for name in MODELS} | {"motion": False, "kalman": True}
+        self.flow, self.kalman = OpticalFlow(), KalmanFlow()
+        self.prev_grey = self.prev_time = None
         self.results = {"objects": [], "gestures": [], "poses": [], "fps": {}}
         self.condition = Condition()
 
@@ -102,6 +109,7 @@ class Vision:
             ("objects", self._objects),
             ("gestures", self._gestures),
             ("poses", self._poses),
+            ("motion", self._motion),
         ]:
             Thread(target=self._loop, args=(name, run), daemon=True).start()
 
@@ -116,7 +124,7 @@ class Vision:
             # Signs reuse the gesture recognizer's hand landmarks.
             active = self.enabled[name] or (name == "gestures" and self.enabled["signs"])
             if not active:
-                self._publish(name, [], 0)
+                self._publish(name, None if name == "motion" else [], 0)
                 time.sleep(0.2)
                 continue
             try:
@@ -180,3 +188,35 @@ class Vision:
             [[round(lm.x, 3), round(lm.y, 3), round(lm.visibility, 2)] for lm in landmarks]
             for landmarks in result.pose_landmarks
         ]
+
+    def _motion(self, image, timestamp):
+        frame = image.numpy_view()
+        h, w = frame.shape[:2]
+        # Flow at half the inference resolution (e.g. 180x320) keeps it cheap on the Pi.
+        grey = cv2.resize(cv2.cvtColor(frame, cv2.COLOR_RGB2GRAY), (w // 2, h // 2),
+                          interpolation=cv2.INTER_AREA).astype(np.float32)
+        now = timestamp / 1000
+        prev, prev_time = self.prev_grey, self.prev_time
+        self.prev_grey, self.prev_time = grey, now
+        if prev is None or now - prev_time > 1:
+            self.kalman.reset()
+            return None
+        dt = now - prev_time
+
+        u, v, tensor = self.flow(prev, grey)
+        if self.enabled["kalman"]:
+            vu, vv = self.kalman.update(u, v, tensor, dt)
+        else:
+            self.kalman.reset()
+            reliable = harris(*tensor) > 2
+            vu, vv = np.where(reliable, u / dt, 0), np.where(reliable, v / dt, 0)
+
+        fh, fw = grey.shape
+        cells = (fw // MOTION_CELL, fh // MOTION_CELL)
+        field = np.stack([cv2.resize(vu, cells, interpolation=cv2.INTER_AREA),
+                          cv2.resize(vv, cells, interpolation=cv2.INTER_AREA)], axis=-1)
+        q = np.clip(np.round(field / fw / MOTION_SCALE), -127, 127).astype(np.int8)
+        return {
+            "w": cells[0], "h": cells[1], "scale": MOTION_SCALE, "kalman": self.enabled["kalman"],
+            "data": base64.b64encode(q.tobytes()).decode(),
+        }

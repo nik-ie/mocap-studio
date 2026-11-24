@@ -15,7 +15,12 @@
     #stats { font-size: .8rem; color: #999; font-variant-numeric: tabular-nums; }
     #stage { position: relative; overflow: hidden; border-radius: 6px; background: #000; }
     #stream { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate({{ rotate }}deg); }
-    #view { position: absolute; inset: 0; width: 100%; height: 100%; }
+    #view, #motion { position: absolute; inset: 0; width: 100%; height: 100%; }
+    /* Multiply: zero motion is white in the colour code, so still areas keep the video as is. */
+    #motion { mix-blend-mode: multiply; }
+    #legend { position: absolute; right: 8px; bottom: 8px; width: 72px; height: 72px; }
+    #legend[hidden] { display: none; }
+    select { background: #333; color: #eee; border: 0; border-radius: 6px; padding: .2rem .4rem; }
     #summary { min-height: 2.5rem; margin: .75rem 16px; text-align: center; font-size: 1rem; }
     .chip { display: inline-block; padding: .2rem .6rem; margin: .2rem; border-radius: 999px; background: #262626; }
     #spelling { display: flex; align-items: center; gap: .75rem; margin: .75rem 16px 0;
@@ -36,11 +41,19 @@
     <label><input type="checkbox" data-mode="gestures"><span class="swatch" style="background:#ffb74d"></span>Gestures</label>
     <label><input type="checkbox" data-mode="poses"><span class="swatch" style="background:#81c784"></span>Pose</label>
     <label><input type="checkbox" data-mode="signs"><span class="swatch" style="background:#ce93d8"></span>Sign (ASL)</label>
+    <label><input type="checkbox" data-mode="motion">Motion</label>
+    <select id="motion-view" aria-label="Motion display">
+      <option value="arrows">arrows</option>
+      <option value="colors">colours</option>
+    </select>
+    <label><input type="checkbox" data-mode="kalman">Kalman</label>
     <span id="stats">waiting for detections…</span>
   </header>
   <div id="stage">
     <img id="stream" src="/stream.mjpg" alt="Live camera stream">
+    <canvas id="motion"></canvas>
     <canvas id="view"></canvas>
+    <canvas id="legend" width="144" height="144" hidden></canvas>
   </div>
   <div id="spelling" hidden>
     <span id="spelled"></span>
@@ -66,6 +79,10 @@
     const img = document.getElementById("stream");
     const canvas = document.getElementById("view");
     const ctx = canvas.getContext("2d");
+    const motionCanvas = document.getElementById("motion");
+    const motionCtx = motionCanvas.getContext("2d");
+    const motionView = document.getElementById("motion-view");
+    const legend = document.getElementById("legend");
     let results = { objects: [], gestures: [], poses: [], fps: {} };
 
     // The <img> shows the stream rotated with CSS; the canvas on top holds the overlays,
@@ -78,14 +95,99 @@
       const sw = Math.round(fw * scale), sh = Math.round(fh * scale);
       stage.style.width = `${sw}px`; stage.style.height = `${sh}px`;
       img.style.width = `${sideways ? sh : sw}px`; img.style.height = `${sideways ? sw : sh}px`;
-      canvas.width = sw * devicePixelRatio; canvas.height = sh * devicePixelRatio;
+      canvas.width = motionCanvas.width = sw * devicePixelRatio;
+      canvas.height = motionCanvas.height = sh * devicePixelRatio;
       draw();
     }
 
     function draw() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawMotion(canvas.width, canvas.height);
       drawResults(canvas.width, canvas.height);
     }
+
+    // Motion: velocity field in frame widths per second (Kalman-filtered on the server).
+    // Colour code from Baker et al. 2007 (Middlebury), as used in the MIT vision book ch. 48:
+    // hue = direction, saturation = speed, white = still.
+    const FULL_SPEED = 0.5, ARROW_SECONDS = 0.3;
+    const WHEEL = (() => {
+      const wheel = [], seg = (n, f) => { for (let i = 0; i < n; i++) wheel.push(f(i / n)); };
+      seg(15, t => [1, t, 0]); seg(6, t => [1 - t, 1, 0]); seg(4, t => [0, 1, t]);
+      seg(11, t => [0, 1 - t, 1]); seg(13, t => [t, 0, 1]); seg(6, t => [1, 0, 1 - t]);
+      return wheel;
+    })();
+
+    function flowColor(u, v) {
+      const rad = Math.hypot(u, v) / FULL_SPEED;
+      const fk = (Math.atan2(-v, -u) / Math.PI + 1) / 2 * (WHEEL.length - 1);
+      const k0 = Math.floor(fk), k1 = (k0 + 1) % WHEEL.length, f = fk - k0;
+      return WHEEL[k0].map((c0, i) => {
+        const c = (1 - f) * c0 + f * WHEEL[k1][i];
+        return 255 * (rad <= 1 ? 1 - rad * (1 - c) : c * 0.75);
+      });
+    }
+
+    let motion = null;
+    function decodeMotion(m) {
+      if (!m) return null;
+      const q = new Int8Array(Uint8Array.from(atob(m.data), c => c.charCodeAt(0)).buffer);
+      const u = new Float32Array(m.w * m.h), v = new Float32Array(m.w * m.h);
+      for (let i = 0; i < u.length; i++) { u[i] = q[2 * i] * m.scale; v[i] = q[2 * i + 1] * m.scale; }
+      return { w: m.w, h: m.h, u, v };
+    }
+
+    const field = document.createElement("canvas");
+    function drawMotion(cw, ch) {
+      motionCtx.clearRect(0, 0, cw, ch);
+      const mode = motionView.value;
+      legend.hidden = !(motion && mode === "colors");
+      if (!motion) return;
+      const { w, h, u, v } = motion;
+      if (mode === "colors") {
+        field.width = w; field.height = h;
+        const fctx = field.getContext("2d"), px = fctx.createImageData(w, h);
+        for (let i = 0; i < u.length; i++) {
+          const [r, g, b] = flowColor(u[i], v[i]);
+          px.data.set([r, g, b, 255], 4 * i);
+        }
+        fctx.putImageData(px, 0, 0);
+        motionCtx.imageSmoothingEnabled = true;
+        motionCtx.drawImage(field, 0, 0, cw, ch);
+        return;
+      }
+      // Arrows: every other cell, length = displacement over ARROW_SECONDS.
+      ctx.lineCap = "round";
+      for (let y = 1; y < h; y += 2) for (let x = 1; x < w; x += 2) {
+        const i = y * w + x, dx = u[i] * cw * ARROW_SECONDS, dy = v[i] * cw * ARROW_SECONDS;
+        const len = Math.hypot(dx, dy);
+        if (len < 2 * devicePixelRatio) continue;
+        const x0 = (x + 0.5) / w * cw, y0 = (y + 0.5) / h * ch, x1 = x0 + dx, y1 = y0 + dy;
+        const head = Math.min(len * 0.4, 6 * devicePixelRatio), a = Math.atan2(dy, dx);
+        const path = () => {
+          ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
+          ctx.moveTo(x1 - head * Math.cos(a - 0.5), y1 - head * Math.sin(a - 0.5)); ctx.lineTo(x1, y1);
+          ctx.lineTo(x1 - head * Math.cos(a + 0.5), y1 - head * Math.sin(a + 0.5));
+        };
+        ctx.strokeStyle = "rgba(0,0,0,.6)"; ctx.lineWidth = 3 * devicePixelRatio; path(); ctx.stroke();
+        ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5 * devicePixelRatio; path(); ctx.stroke();
+      }
+    }
+
+    (() => {
+      const lctx = legend.getContext("2d"), n = legend.width, px = lctx.createImageData(n, n);
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+        const dx = (x - n / 2) / (n / 2), dy = (y - n / 2) / (n / 2);
+        if (Math.hypot(dx, dy) > 1) continue;
+        px.data.set([...flowColor(dx * FULL_SPEED, dy * FULL_SPEED), 255], 4 * (y * n + x));
+      }
+      lctx.putImageData(px, 0, 0);
+    })();
+
+    try { motionView.value = localStorage.getItem("motionView") || "arrows"; } catch {}
+    motionView.addEventListener("change", () => {
+      try { localStorage.setItem("motionView", motionView.value); } catch {}
+      draw();
+    });
 
     function label(text, x, y, color, size = 1) {
       ctx.font = `${Math.round(canvas.width / 32 * size)}px system-ui, sans-serif`;
@@ -144,6 +246,7 @@
 
     new EventSource("/events").onmessage = (e) => {
       results = JSON.parse(e.data);
+      motion = decodeMotion(results.motion);
       document.getElementById("stats").textContent = Object.entries(results.fps)
         .filter(([, fps]) => fps > 0).map(([name, fps]) => `${name} ${fps} fps`).join(" · ");
       summarize();

@@ -34,6 +34,7 @@ class FrameBuffer(io.BufferedIOBase):
 
 class Camera:
     def __init__(self, width=1280, height=720, fps=30, quality=80):
+        self.width, self.height = width, height
         self.cmd = [
             "rpicam-vid", "--nopreview", "--timeout", "0", "--codec", "mjpeg",
             "--width", str(width), "--height", str(height),

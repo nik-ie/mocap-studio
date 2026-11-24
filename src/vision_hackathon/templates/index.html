@@ -13,8 +13,9 @@
     label { font-size: .9rem; cursor: pointer; user-select: none; }
     .swatch { display: inline-block; width: .7em; height: .7em; border-radius: 2px; margin-right: .3em; }
     #stats { font-size: .8rem; color: #999; font-variant-numeric: tabular-nums; }
-    #view { max-width: calc(100vw - 32px); max-height: calc(100vh - 9rem); border-radius: 6px; background: #000; }
-    #stream { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+    #stage { position: relative; overflow: hidden; border-radius: 6px; background: #000; }
+    #stream { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate({{ rotate }}deg); }
+    #view { position: absolute; inset: 0; width: 100%; height: 100%; }
     #summary { min-height: 2.5rem; margin: .75rem 16px; text-align: center; font-size: 1rem; }
     .chip { display: inline-block; padding: .2rem .6rem; margin: .2rem; border-radius: 999px; background: #262626; }
     a { color: #8ab4f8; font-size: .9rem; margin-bottom: 1rem; }
@@ -28,13 +29,15 @@
     <label><input type="checkbox" data-mode="poses"><span class="swatch" style="background:#81c784"></span>Pose</label>
     <span id="stats">waiting for detections…</span>
   </header>
-  <canvas id="view"></canvas>
-  <img id="stream" src="/stream.mjpg" alt="">
+  <div id="stage">
+    <img id="stream" src="/stream.mjpg" alt="Live camera stream">
+    <canvas id="view"></canvas>
+  </div>
   <div id="summary"></div>
   <a href="/snapshot.jpg" download="snapshot.jpg">Save snapshot</a>
 
   <script>
-    const ROTATE = {{ rotate }};
+    const ROTATE = {{ rotate }}, WIDTH = {{ width }}, HEIGHT = {{ height }};
     const COLORS = { objects: "#4fc3f7", gestures: "#ffb74d", poses: "#81c784" };
     const GESTURE_EMOJI = {
       Thumb_Up: "👍", Thumb_Down: "👎", Victory: "✌️", Open_Palm: "✋",
@@ -46,26 +49,29 @@
       [23,25],[25,27],[24,26],[26,28],[27,31],[28,32],[27,29],[28,30],[15,19],[16,20],
       [0,2],[0,5],[2,7],[5,8],[9,10]];
 
+    const stage = document.getElementById("stage");
     const img = document.getElementById("stream");
     const canvas = document.getElementById("view");
     const ctx = canvas.getContext("2d");
     let results = { objects: [], gestures: [], poses: [], fps: {} };
 
-    // Draw the MJPEG frame rotated, then overlay the latest detections in rotated space.
+    // The <img> shows the stream rotated with CSS; the canvas on top holds the overlays,
+    // in the rotated frame's coordinates (which is what the server reports).
+    function layout() {
+      const sideways = ROTATE === 90 || ROTATE === 270;
+      const fw = sideways ? HEIGHT : WIDTH, fh = sideways ? WIDTH : HEIGHT;
+      const maxW = window.innerWidth - 32, maxH = window.innerHeight - 9 * 16;
+      const scale = Math.min(maxW / fw, maxH / fh);
+      const sw = Math.round(fw * scale), sh = Math.round(fh * scale);
+      stage.style.width = `${sw}px`; stage.style.height = `${sh}px`;
+      img.style.width = `${sideways ? sh : sw}px`; img.style.height = `${sideways ? sw : sh}px`;
+      canvas.width = sw * devicePixelRatio; canvas.height = sh * devicePixelRatio;
+      draw();
+    }
+
     function draw() {
-      const w = img.naturalWidth, h = img.naturalHeight;
-      if (w && h) {
-        const sideways = ROTATE === 90 || ROTATE === 270;
-        const cw = sideways ? h : w, ch = sideways ? w : h;
-        if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
-        ctx.save();
-        ctx.translate(cw / 2, ch / 2);
-        ctx.rotate(ROTATE * Math.PI / 180);
-        ctx.drawImage(img, -w / 2, -h / 2);
-        ctx.restore();
-        drawResults(cw, ch);
-      }
-      requestAnimationFrame(draw);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawResults(canvas.width, canvas.height);
     }
 
     function label(text, x, y, color) {
@@ -123,6 +129,7 @@
       document.getElementById("stats").textContent = Object.entries(results.fps)
         .filter(([, fps]) => fps > 0).map(([name, fps]) => `${name} ${fps} fps`).join(" · ");
       summarize();
+      draw();
     };
 
     const boxes = document.querySelectorAll("input[data-mode]");
@@ -134,7 +141,8 @@
                             body: JSON.stringify({ [b.dataset.mode]: b.checked }) });
     }));
 
-    requestAnimationFrame(draw);
+    window.addEventListener("resize", layout);
+    layout();
   </script>
 </body>
 </html>

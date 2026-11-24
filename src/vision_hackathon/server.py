@@ -17,7 +17,9 @@ def create_app(camera: Camera, vision: Vision) -> Flask:
 
     @app.route("/")
     def index():
-        return render_template("index.html", rotate=vision.rotate)
+        return render_template(
+            "index.html", rotate=vision.rotate, width=camera.width, height=camera.height
+        )
 
     @app.route("/stream.mjpg")
     def stream():

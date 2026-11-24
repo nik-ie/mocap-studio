@@ -1,0 +1,19 @@
+[project]
+name = "vision-hackathon"
+version = "0.1.0"
+description = "Live Raspberry Pi camera preview served over HTTP"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["flask>=3.0"]
+
+[project.scripts]
+camera-server = "vision_hackathon.server:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv]
+# picamera2/libcamera come from apt (python3-picamera2) and only exist for the
+# system interpreter, so the venv must be built on it with system site-packages.
+python-preference = "only-system"

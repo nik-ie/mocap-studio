@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pi Camera</title>
+  <style>
+    body { margin: 0; background: #111; color: #eee; font-family: system-ui, sans-serif;
+           display: flex; flex-direction: column; align-items: center; min-height: 100vh; }
+    h1 { font-size: 1.1rem; font-weight: 500; margin: 1rem; }
+    img { max-width: calc(100vw - 32px); max-height: calc(100vh - 6rem); border-radius: 6px; background: #000; }
+    a { color: #8ab4f8; margin: .75rem; font-size: .9rem; }
+  </style>
+</head>
+<body>
+  <h1>Live preview</h1>
+  <img src="/stream.mjpg" alt="Live camera stream">
+  <a href="/snapshot.jpg" download="snapshot.jpg">Save snapshot</a>
+</body>
+</html>

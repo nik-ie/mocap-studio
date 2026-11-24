@@ -18,6 +18,15 @@ Live preview of the Raspberry Pi 4 camera in the browser, with MediaPipe running
   velocity is tracked by a Kalman filter whose measurement information is the LK structure tensor,
   so edges only update the motion across them (aperture problem); off shows raw per-frame-pair flow
   masked by the book's Harris reliability test `det(A) - 0.05 tr(A)² > 2`. See `motion.py`.
+- **3D view** (below the video) – one articulated humanoid per tracked person, built from
+  MediaPipe's metric 3D *world* landmarks, with 21-joint hand models attached at the wrists (hands
+  with no body nearby float on their own, enlarged). People keep their colour while tracked, are
+  placed across the floor by where they stand in the image, and are eased towards each detection
+  at 60 fps; low-confidence limbs are drawn translucent. The camera auto-frames everyone until you
+  orbit (double-click to resume). **Record** captures the motion, **Play** loops it,
+  **Download/Load** save and restore it as JSON. Needs *Pose* (bodies) and *Gestures* or *Sign*
+  (hands) switched on. Rendered with [three.js](https://threejs.org) r170 (MIT), vendored in
+  `static/vendor` so the page works offline.
 
 The video is a full-rate MJPEG stream from `rpicam-vid`; inference runs separately on half-res
 frames and its results are pushed to the browser over server-sent events and drawn on a canvas.
@@ -51,7 +60,8 @@ uv run camera-server --camera clip.mp4        # loop a video file
 ```
 
 Options: `--camera`, `--port`, `--width`, `--height`, `--fps`, `--rotate {0,90,180,270}` (default
-90 for the Pi camera, which is mounted sideways, else 0), `--models-dir`. Models are downloaded to
+90 for the Pi camera, which is mounted sideways, else 0), `--max-people` / `--max-hands` (default
+2 on the Pi, 4 elsewhere), `--models-dir`. Models are downloaded to
 `models/` on first run.
 
 ## Deploying from your laptop

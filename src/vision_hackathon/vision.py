@@ -71,7 +71,8 @@ class SignClassifier:
 class Vision:
     """Runs the enabled MediaPipe tasks in a background thread and publishes results."""
 
-    def __init__(self, camera, model_dir: Path, rotate: int = 0):
+    def __init__(self, camera, model_dir: Path, rotate: int = 0, max_people: int = 3,
+                 max_hands: int = 4):
         self.camera = camera
         self.rotate = rotate
         self.enabled = {name: True for name in MODELS} | {"motion": False, "kalman": True}
@@ -93,13 +94,13 @@ class Vision:
         )
         self.gesture_recognizer = vision.GestureRecognizer.create_from_options(
             vision.GestureRecognizerOptions(
-                base_options=base("gestures"), running_mode=video, num_hands=2,
+                base_options=base("gestures"), running_mode=video, num_hands=max_hands,
             )
         )
         self.sign_classifier = SignClassifier(ensure_model("signs", model_dir))
         self.pose_landmarker = vision.PoseLandmarker.create_from_options(
             vision.PoseLandmarkerOptions(
-                base_options=base("poses"), running_mode=video, num_poses=2,
+                base_options=base("poses"), running_mode=video, num_poses=max_people,
             )
         )
 
@@ -163,12 +164,14 @@ class Vision:
     def _gestures(self, image, timestamp):
         result = self.gesture_recognizer.recognize_for_video(image, timestamp)
         hands = []
-        for gestures, handedness, landmarks in zip(
-            result.gestures, result.handedness, result.hand_landmarks
+        for gestures, handedness, landmarks, world in zip(
+            result.gestures, result.handedness, result.hand_landmarks, result.hand_world_landmarks
         ):
             hand = {
                 "handedness": handedness[0].category_name,
                 "landmarks": [[round(lm.x, 3), round(lm.y, 3)] for lm in landmarks],
+                # Metric 3D, origin at the hand's centre: drives the 3D hand model.
+                "world": [[round(lm.x, 4), round(lm.y, 4), round(lm.z, 4)] for lm in world],
             }
             if self.enabled["gestures"]:
                 hand["gesture"] = gestures[0].category_name
@@ -185,8 +188,12 @@ class Vision:
     def _poses(self, image, timestamp):
         result = self.pose_landmarker.detect_for_video(image, timestamp)
         return [
-            [[round(lm.x, 3), round(lm.y, 3), round(lm.visibility, 2)] for lm in landmarks]
-            for landmarks in result.pose_landmarks
+            {
+                "image": [[round(lm.x, 3), round(lm.y, 3), round(lm.visibility, 2)] for lm in landmarks],
+                # Metric 3D, origin between the hips: drives the 3D humanoid.
+                "world": [[round(lm.x, 3), round(lm.y, 3), round(lm.z, 3)] for lm in world],
+            }
+            for landmarks, world in zip(result.pose_landmarks, result.pose_world_landmarks)
         ]
 
     def _motion(self, image, timestamp):

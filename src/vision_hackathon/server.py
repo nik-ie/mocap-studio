@@ -70,13 +70,22 @@ def main():
                         help="clockwise rotation to apply to the camera image "
                              "(default: 90 for the Pi camera, which is mounted sideways, else 0)")
     parser.add_argument("--models-dir", type=Path, default=Path("models"))
+    parser.add_argument("--max-people", type=int, default=None,
+                        help="people to track; cost scales (default: 2 on a Pi, else 4)")
+    parser.add_argument("--max-hands", type=int, default=None,
+                        help="hands to track; cost scales (default: 2 on a Pi, else 4)")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
 
     camera = open_camera(args.camera, args.width, args.height, args.fps)
+    on_pi = type(camera) is Camera
     if args.rotate is None:
-        args.rotate = 90 if type(camera) is Camera else 0
-    vision = Vision(camera, args.models_dir, args.rotate)
+        args.rotate = 90 if on_pi else 0
+    if args.max_people is None:
+        args.max_people = 2 if on_pi else 4
+    if args.max_hands is None:
+        args.max_hands = 2 if on_pi else 4
+    vision = Vision(camera, args.models_dir, args.rotate, args.max_people, args.max_hands)
     camera.start()
     atexit.register(camera.stop)
     vision.start()

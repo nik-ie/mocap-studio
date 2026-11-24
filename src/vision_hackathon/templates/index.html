@@ -32,6 +32,16 @@
     #spelled .pending { opacity: .45; }
     button { background: #333; color: #eee; border: 0; border-radius: 6px; padding: .4rem .8rem; cursor: pointer; }
     a { color: #8ab4f8; font-size: .9rem; margin-bottom: 1rem; }
+    #avatars { width: min(960px, calc(100vw - 32px)); margin: .5rem 16px 1rem; }
+    #avatars header { padding: 0 0 .5rem; justify-content: flex-start; gap: .5rem; }
+    #avatars h2 { font-size: 1rem; font-weight: 500; margin: 0 .5rem 0 0; }
+    #scene3d { height: min(480px, 70vw); border-radius: 6px; overflow: hidden; background: #181818; }
+    #scene3d canvas { display: block; }
+    #scene3d-status { font-size: .8rem; color: #999; margin-left: auto; }
+    button.active { background: #c62828; }
+    button:disabled { opacity: .4; cursor: default; }
+    .file-button { background: #333; border-radius: 6px; padding: .4rem .8rem; font-size: .9rem; }
+    .file-button input { display: none; }
   </style>
 </head>
 <body>
@@ -60,6 +70,17 @@
     <button id="clear">Clear</button>
   </div>
   <div id="summary"></div>
+  <section id="avatars">
+    <header>
+      <h2>3D</h2>
+      <button id="record">● Record</button>
+      <button id="play">▶ Play</button>
+      <button id="download">Download</button>
+      <label class="file-button">Load<input id="load" type="file" accept="application/json,.json"></label>
+      <span id="scene3d-status"></span>
+    </header>
+    <div id="scene3d"></div>
+  </section>
   <a href="/snapshot.jpg" download="snapshot.jpg">Save snapshot</a>
 
   <script>
@@ -219,7 +240,7 @@
         ctx.strokeRect(x * cw, y * ch, w * cw, h * ch);
         label(`${o.label} ${Math.round(o.score * 100)}%`, x * cw, Math.max(y * ch, 30), COLORS.objects);
       }
-      for (const pose of results.poses) skeleton(pose, POSE_EDGES, COLORS.poses, cw, ch, 0.5);
+      for (const pose of results.poses) skeleton(pose.image, POSE_EDGES, COLORS.poses, cw, ch, 0.5);
       for (const hand of results.gestures) {
         skeleton(hand.landmarks, HAND_EDGES, hand.gesture ? COLORS.gestures : COLORS.signs, cw, ch);
         if (hand.gesture && hand.gesture !== "None") {
@@ -247,6 +268,7 @@
     new EventSource("/events").onmessage = (e) => {
       results = JSON.parse(e.data);
       motion = decodeMotion(results.motion);
+      window.dispatchEvent(new CustomEvent("vision-results", { detail: results }));
       document.getElementById("stats").textContent = Object.entries(results.fps)
         .filter(([, fps]) => fps > 0).map(([name, fps]) => `${name} ${fps} fps`).join(" · ");
       summarize();
@@ -290,5 +312,10 @@
     window.addEventListener("resize", layout);
     layout();
   </script>
+  <script type="importmap">
+    { "imports": { "three": "/static/vendor/three.module.min.js",
+                   "three/addons/": "/static/vendor/addons/" } }
+  </script>
+  <script type="module" src="/static/avatar.js"></script>
 </body>
 </html>

@@ -3,11 +3,12 @@ name = "vision-hackathon"
 version = "0.1.0"
 description = "Live Raspberry Pi camera preview served over HTTP"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = "==3.12.*"
 dependencies = [
     "flask>=3.0",
-    "mediapipe>=1.2.3",
-    "opencv-contrib-python>=5.1.0.95",
+    # mediapipe >= 1.0 wheels need ARMv8 crypto extensions, which the Pi 4 lacks.
+    "mediapipe==0.10.18",
+    "opencv-contrib-python",
 ]
 
 [project.scripts]
@@ -16,8 +17,3 @@ camera-server = "vision_hackathon.server:main"
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
-
-[tool.uv]
-# picamera2/libcamera come from apt (python3-picamera2) and only exist for the
-# system interpreter, so the venv must be built on it with system site-packages.
-python-preference = "only-system"

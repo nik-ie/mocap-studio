@@ -1,12 +1,17 @@
-"""Hardware MJPEG capture from the Pi camera via picamera2."""
+"""Camera capture via an rpicam-vid subprocess emitting MJPEG on stdout.
+
+picamera2 is not used because its libcamera bindings only exist for the system Python,
+while the last mediapipe build that runs on the Pi 4's CPU needs Python 3.12.
+"""
 
 import io
-from threading import Condition
+import subprocess
+from threading import Condition, Thread
 
 import cv2
-from picamera2 import Picamera2
-from picamera2.encoders import MJPEGEncoder
-from picamera2.outputs import FileOutput
+import numpy as np
+
+SOI, EOI = b"\xff\xd8", b"\xff\xd9"
 
 
 class FrameBuffer(io.BufferedIOBase):
@@ -28,22 +33,31 @@ class FrameBuffer(io.BufferedIOBase):
 
 
 class Camera:
-    def __init__(self, width=1280, height=720, fps=30, lores=(640, 360)):
-        self.picam2 = Picamera2()
-        config = self.picam2.create_video_configuration(
-            main={"size": (width, height)},
-            # Small YUV stream for inference, alongside the full-size MJPEG stream.
-            lores={"size": lores, "format": "YUV420"},
-            controls={"FrameRate": fps},
-        )
-        self.picam2.configure(config)
+    def __init__(self, width=1280, height=720, fps=30, quality=80):
+        self.cmd = [
+            "rpicam-vid", "--nopreview", "--timeout", "0", "--codec", "mjpeg",
+            "--width", str(width), "--height", str(height),
+            "--framerate", str(fps), "--quality", str(quality), "--output", "-",
+        ]
         self.buffer = FrameBuffer()
+        self.process = None
 
     def start(self):
-        self.picam2.start_recording(MJPEGEncoder(), FileOutput(self.buffer))
+        self.process = subprocess.Popen(self.cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        Thread(target=self._read, daemon=True).start()
 
     def stop(self):
-        self.picam2.stop_recording()
+        if self.process:
+            self.process.terminate()
+
+    def _read(self):
+        data = bytearray()
+        while chunk := self.process.stdout.read1(65536):
+            data += chunk
+            # Emit every complete JPEG in the buffer; keep any partial tail.
+            while (start := data.find(SOI)) != -1 and (end := data.find(EOI, start + 2)) != -1:
+                self.buffer.write(bytes(data[start:end + 2]))
+                del data[:end + 2]
 
     def frames(self):
         while True:
@@ -52,6 +66,7 @@ class Camera:
                 yield frame
 
     def capture_rgb(self):
-        """Grab the latest low-res frame as an RGB numpy array."""
-        yuv = self.picam2.capture_array("lores")
-        return cv2.cvtColor(yuv, cv2.COLOR_YUV420p2RGB)
+        """Decode the next frame at half resolution as an RGB numpy array."""
+        jpeg = self.buffer.wait_frame()
+        bgr = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_REDUCED_COLOR_2)
+        return cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)

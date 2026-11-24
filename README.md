@@ -1,19 +1,31 @@
 # vision-hackathon
 
-Live preview of the Raspberry Pi 4 camera in the browser (hardware MJPEG via picamera2 + Flask).
+Live preview of the Raspberry Pi 4 camera in the browser, with MediaPipe running on the Pi:
 
-## Pi setup (once)
+- **Objects** – EfficientDet-Lite0 (80 COCO classes: person, cup, phone, laptop, …)
+- **Gestures** – hand landmarks + 👍 👎 ✌️ ✋ ✊ ☝️ 🤟
+- **Pose** – body skeleton for up to 2 people
 
-The Pi needs `python3-picamera2` from apt (preinstalled on Raspberry Pi OS). The venv uses the
-system Python with system site-packages so it can import picamera2/libcamera:
+The video is a full-rate MJPEG stream from `rpicam-vid`; inference runs separately on half-res
+frames and its results are pushed to the browser over server-sent events and drawn on a canvas.
+Each task can be toggled from the page (fewer tasks → higher detection fps).
+
+## Why Python 3.12 / mediapipe 0.10.18
+
+mediapipe ≥ 1.0 aarch64 wheels require ARMv8 crypto extensions (AES), which the Pi 4's
+Cortex-A72 lacks, so they abort on import. 0.10.18 is the last working release and only ships
+Python ≤ 3.12 wheels. picamera2 is tied to the system Python (3.13), so the camera is read from an
+`rpicam-vid` subprocess instead.
+
+## Running on the Pi
 
 ```sh
-uv venv --system-site-packages
 uv sync
 uv run camera-server        # http://<pi-ip>:8000
 ```
 
-Options: `--port`, `--width`, `--height`, `--fps`.
+Options: `--port`, `--width`, `--height`, `--fps`, `--rotate {0,90,180,270}` (default 90, for our
+sideways-mounted camera), `--models-dir`. Models are downloaded to `models/` on first run.
 
 ## Deploying from your laptop
 
@@ -33,6 +45,8 @@ sudo systemctl enable --now vision-hackathon
 
 ## Endpoints
 
-- `/` – preview page
+- `/` – preview page with overlays
 - `/stream.mjpg` – raw MJPEG stream
 - `/snapshot.jpg` – latest frame
+- `/events` – detection results (SSE, JSON, coordinates normalised to the rotated frame)
+- `/api/modes` – GET/POST `{"objects": bool, "gestures": bool, "poses": bool}`

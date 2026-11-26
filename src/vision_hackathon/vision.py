@@ -205,7 +205,8 @@ class Vision:
         now = timestamp / 1000
         prev, prev_time = self.prev_grey, self.prev_time
         self.prev_grey, self.prev_time = grey, now
-        if prev is None or now - prev_time > 1:
+        # A gap, or a new frame shape after a rotation change, restarts the flow and its filter.
+        if prev is None or prev.shape != grey.shape or now - prev_time > 1:
             self.kalman.reset()
             return None
         dt = now - prev_time

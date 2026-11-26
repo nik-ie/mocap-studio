@@ -24,12 +24,12 @@
     #hud .flag { padding: 0 .4em; border-radius: 3px; background: #333; }
     #hud .flag.on { background: #2e7d32; color: #fff; }
     #stage { position: relative; overflow: hidden; border-radius: 6px; background: #000; }
-    #stream { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate({{ rotate }}deg); }
+    #stream { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(var(--rotate)); }
     #view, #motion { position: absolute; inset: 0; width: 100%; height: 100%; }
     /* Multiply: zero motion is white in the colour code, so still areas keep the video as is. */
     #motion { mix-blend-mode: multiply; }
     /* Mirrored video: the image and motion colours flip with CSS; overlays are drawn mirrored so text reads. */
-    #stage.mirrored #stream { transform: translate(-50%, -50%) scaleX(-1) rotate({{ rotate }}deg); }
+    #stage.mirrored #stream { transform: translate(-50%, -50%) scaleX(-1) rotate(var(--rotate)); }
     #stage.mirrored #motion, #stage.mirrored #legend { transform: scaleX(-1); }
     #legend { position: absolute; right: 8px; bottom: 8px; width: 72px; height: 72px; }
     #legend[hidden] { display: none; }
@@ -83,6 +83,10 @@
     </select>
     <label><input type="checkbox" data-mode="kalman">Kalman</label>
     <label><input type="checkbox" id="video-mirror" data-remember>Mirror</label>
+    <label>Rotate <select id="rotate" aria-label="Camera rotation, clockwise">
+      <option value="0">0°</option><option value="90">90°</option>
+      <option value="180">180°</option><option value="270">270°</option>
+    </select></label>
     <label><input type="checkbox" id="hud-toggle" checked>Stats</label>
   </header>
   <div id="stage">
@@ -132,7 +136,8 @@
   <a href="/snapshot.jpg" download="snapshot.jpg">Save snapshot</a>
 
   <script>
-    const ROTATE = {{ rotate }}, WIDTH = {{ width }}, HEIGHT = {{ height }};
+    const WIDTH = {{ width }}, HEIGHT = {{ height }};
+    let rotate = {{ rotate }};
     const COLORS = { objects: "#4fc3f7", gestures: "#ffb74d", poses: "#81c784", signs: "#ce93d8" };
     const GESTURE_EMOJI = {
       Thumb_Up: "👍", Thumb_Down: "👎", Victory: "✌️", Open_Palm: "✋",
@@ -174,7 +179,7 @@
     videoMirror.addEventListener("change", setMirror);
 
     function layout() {
-      const sideways = ROTATE === 90 || ROTATE === 270;
+      const sideways = rotate === 90 || rotate === 270;
       const fw = sideways ? HEIGHT : WIDTH, fh = sideways ? WIDTH : HEIGHT;
       const maxW = window.innerWidth - 32, maxH = window.innerHeight - 13 * 16;
       const scale = Math.min(maxW / fw, maxH / fh);
@@ -332,6 +337,9 @@
 
     new EventSource("/events").onmessage = (e) => {
       results = JSON.parse(e.data);
+      if (results.rotate !== undefined && results.rotate !== rotate && performance.now() - rotateChangedAt > 1000) {
+        setRotate(results.rotate);
+      }
       motion = decodeMotion(results.motion);
       window.dispatchEvent(new CustomEvent("vision-results", { detail: results }));
       summarize();
@@ -463,8 +471,27 @@
                             body: JSON.stringify({ [b.dataset.mode]: b.checked }) });
     }));
 
+    // Camera rotation is applied on the server, since the models need upright frames, and shared
+    // by every open page: a change made on one arrives on the others with the next results.
+    const rotateSelect = document.getElementById("rotate");
+    let rotateChangedAt = -Infinity;   // results already in flight still carry the old rotation
+    function setRotate(r) {
+      rotate = r;
+      rotateSelect.value = r;
+      stage.style.setProperty("--rotate", `${r}deg`);
+      results = { ...results, objects: [], gestures: [], poses: [] };   // drawn for the old orientation
+      motion = null;
+      layout();
+    }
+    rotateSelect.addEventListener("change", () => {
+      setRotate(Number(rotateSelect.value));
+      rotateChangedAt = performance.now();
+      fetch("/api/modes", { method: "POST", headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ rotate }) });
+    });
+
     window.addEventListener("resize", layout);
-    layout();
+    setRotate(rotate);
     setMirror();
   </script>
   <script type="importmap">

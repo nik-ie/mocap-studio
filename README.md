@@ -85,7 +85,8 @@ uv run camera-server --camera clip.mp4        # loop a video file
 ```
 
 Options: `--camera`, `--port`, `--width`, `--height`, `--fps`, `--rotate {0,90,180,270}` (default
-90 for the Pi camera, which is mounted sideways, else 0), `--max-people` / `--max-hands` (default
+90 for the Pi camera, which is mounted sideways, else 0; it can also be changed from the page's
+*Rotate* menu, which applies to every open page until the server restarts), `--max-people` / `--max-hands` (default
 2 on the Pi, 4 elsewhere), `--models-dir`. Models are downloaded to
 `models/` on first run.
 

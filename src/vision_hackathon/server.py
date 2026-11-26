@@ -41,17 +41,20 @@ def create_app(camera: Camera, vision: Vision) -> Flask:
     def events():
         def generate():
             while True:
-                yield f"data: {json.dumps(vision.wait_results())}\n\n"
+                yield f"data: {json.dumps(vision.wait_results() | {'rotate': vision.rotate})}\n\n"
 
         return Response(generate(), mimetype="text/event-stream")
 
     @app.route("/api/modes", methods=["GET", "POST"])
     def modes():
         if request.method == "POST":
-            for name, on in request.get_json().items():
-                if name in vision.enabled:
-                    vision.enabled[name] = bool(on)
-        return jsonify(vision.enabled)
+            for name, value in request.get_json().items():
+                if name == "rotate":
+                    if value in (0, 90, 180, 270):
+                        vision.rotate = value
+                elif name in vision.enabled:
+                    vision.enabled[name] = bool(value)
+        return jsonify(vision.enabled | {"rotate": vision.rotate})
 
     return app
 

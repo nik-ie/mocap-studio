@@ -18,6 +18,11 @@ Live preview of the Raspberry Pi 4 camera in the browser, with MediaPipe running
   velocity is tracked by a Kalman filter whose measurement information is the LK structure tensor,
   so edges only update the motion across them (aperture problem); off shows raw per-frame-pair flow
   masked by the book's Harris reliability test `det(A) - 0.05 tr(A)² > 2`. See `motion.py`.
+- **Stats pane** (over the video, toggle with *Stats*) – detection rates, tracked objects with
+  counts and best score, people and hands (with gesture and sign per hand), the signs showing now
+  and every sign seen this session with how often, a **MOVING / still** flag from the optical
+  flow (on when over 1% of the field moves faster than 0.05 frame widths/s, with the share moving,
+  peak speed and main direction; needs *Motion* on), and whether the cube in the grab view is held.
 - **3D view** (below the video) – one articulated humanoid per tracked person, built from
   MediaPipe's metric 3D *world* landmarks, with 21-joint hand models attached at the wrists (hands
   with no body nearby float on their own, enlarged). People keep their colour while tracked, are
@@ -27,6 +32,21 @@ Live preview of the Raspberry Pi 4 camera in the browser, with MediaPipe running
   **Download/Load** save and restore it as JSON. Needs *Pose* (bodies) and *Gestures* or *Sign*
   (hands) switched on. Rendered with [three.js](https://threejs.org) r170 (MIT), vendored in
   `static/vendor` so the page works offline.
+- **Grab** (below the 3D view) – pinch thumb and index together to pick up a cube in a second
+  3D scene; while pinched it follows your hand's movement (×3) and twist since the pinch began,
+  and stays put when you let go. A pinch is thumb tip to index tip under 0.3 palm lengths (released
+  above 0.45), measured on the hand's world landmarks so it works at any distance; a white dot
+  between the fingertips in the 3D view shows it. Hands attached to a body move in full 3D with
+  the arm; free-floating hands (no body detected) only move left/right and up/down. Works on
+  recorded motion too.
+- **Build** (below the grab view) – a flat 16×16 voxel world edited by hand. Your index fingertip
+  steers a cursor over the view (*Mirror* flips it left/right so it moves like your reflection) and
+  the block face under it is highlighted: **pinch** to place a block there, **fist** to break the
+  block, **✌️** to change colour. The cursor freezes at where it was 0.2 s before a gesture forms,
+  so curling your fingers does not knock it off target, and each gesture acts once, so relax your
+  hand between actions. Fist and ✌️ use the Gestures model's label when it is on and a finger-curl
+  test on the hand landmarks otherwise. With a mouse: click to place, right-click to break, drag
+  to orbit. The world is kept in the browser's local storage; *Reset* restores the flat ground.
 
 The video is a full-rate MJPEG stream from `rpicam-vid`; inference runs separately on half-res
 frames and its results are pushed to the browser over server-sent events and drawn on a canvas.

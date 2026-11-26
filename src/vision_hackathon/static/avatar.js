@@ -2,7 +2,8 @@
 // world landmarks (metres). Detections arrive at a few Hz; the render loop eases towards them at
 // 60 fps. Motion can be recorded, replayed, downloaded and loaded again.
 import * as THREE from "three";
-import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { createView } from "./view.js";
+import * as grab from "./grab.js";
 
 const PALETTE = [0x4fc3f7, 0xffb74d, 0x81c784, 0xce93d8, 0xf06292, 0xfff176];
 const SPREAD = 4;          // metres across the scene for the full image width
@@ -13,6 +14,9 @@ const WRIST_DIST = 0.12;   // max image-space distance to attach a hand to a bod
 const FREE_HAND_SCALE = 3; // hands without a body are shown larger
 const BODY_HAND_SCALE = 1.6; // true-size hands are hard to see on the chunky mannequin
 const VIEW_DIR = new THREE.Vector3(0, 0.22, 1).normalize(); // auto-framing looks from here
+// Thumb tip to index tip, as a fraction of palm length (wrist to middle knuckle), so it holds at
+// any distance from the camera. Separate on/off thresholds stop a borderline pinch flickering.
+const PINCH_ON = 0.3, PINCH_OFF = 0.45;
 
 // MediaPipe: x right, y down, z away from the camera. three.js: y up, +z towards the viewer.
 const toVec = ([x, y, z]) => new THREE.Vector3(x, -y, -z);
@@ -38,43 +42,10 @@ const PALM = [0, 1, 5, 9, 13, 17];
 
 const container = document.getElementById("scene3d");
 const status = document.getElementById("scene3d-status");
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(devicePixelRatio);
-renderer.shadowMap.enabled = true;
-container.appendChild(renderer.domElement);
-
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x181818);
-scene.fog = new THREE.Fog(0x181818, 8, 16);
-const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 50);
-camera.position.set(0, 1.4, 4.2);
-const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.set(0, 0.9, 0);
-controls.enableDamping = true;
-controls.update();
-
-scene.add(new THREE.HemisphereLight(0xffffff, 0x303030, 1.6));
-const sun = new THREE.DirectionalLight(0xffffff, 2);
-sun.position.set(2, 5, 4);
-sun.castShadow = true;
-sun.shadow.mapSize.set(1024, 1024);
-Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -1 });
-scene.add(sun);
-const ground = new THREE.Mesh(new THREE.CircleGeometry(8, 48),
-  new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 1 }));
-ground.rotation.x = -Math.PI / 2;
-ground.receiveShadow = true;
-scene.add(ground);
-const grid = new THREE.GridHelper(16, 32, 0x3a3a3a, 0x2a2a2a);
-grid.position.y = 0.001;
-scene.add(grid);
-
-new ResizeObserver(() => {
-  const w = container.clientWidth, h = container.clientHeight;
-  renderer.setSize(w, h);
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
-}).observe(container);
+const { renderer, scene, camera, controls } = createView(container, {
+  camera: [0, 1.4, 4.2], target: [0, 0.9, 0], sun: [2, 5, 4],
+  shadow: { left: -4, right: 4, top: 4, bottom: -1 },
+});
 
 // ---------------------------------------------------------------------------------------------
 // Building blocks
@@ -208,9 +179,18 @@ class Head {
   }
 }
 
-/** 21-joint hand: finger bones, knuckles and a palm surface. */
+const PINCH_MAT = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.8 });
+
+/**
+ * 21-joint hand: finger bones, knuckles and a palm surface. Also tracks whether thumb and index
+ * are pinched together, the point between them (`grip`) and the palm's orientation, which drive
+ * the grab view.
+ */
 class Hand {
   constructor(parent, color) {
+    this.pinched = false;
+    this.grip = new THREE.Vector3();
+    this.orientation = new THREE.Quaternion();
     this.group = new THREE.Group();
     this.mat = material(color);
     this.bones = HAND_BONES.map(() => new Segment(this.group, this.mat));
@@ -223,9 +203,22 @@ class Hand {
     this.palm = mesh(this.palmGeometry, palmMat);
     this.palm.frustumCulled = false;
     this.group.add(this.palm);
+    this.pinchBall = new Ball(this.group, PINCH_MAT);
     parent.add(this.group);
   }
   set(p, scale = 1) {
+    const ratio = p[4].distanceTo(p[8]) / Math.max(p[0].distanceTo(p[9]), 1e-6);
+    this.pinched = ratio < (this.pinched ? PINCH_OFF : PINCH_ON);
+    this.grip.addVectors(p[4], p[8]).multiplyScalar(0.5);
+    this.pinchBall.set(this.grip, 0.014 * scale);
+    this.pinchBall.mesh.visible = this.pinched;
+    // Palm frame: y from the wrist up the middle finger, x across the knuckles.
+    const y = new THREE.Vector3().subVectors(p[9], p[0]).normalize();
+    const x = new THREE.Vector3().subVectors(p[5], p[17]);
+    x.addScaledVector(y, -x.dot(y)).normalize();
+    const z = new THREE.Vector3().crossVectors(x, y);
+    this.orientation.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+
     HAND_BONES.forEach(([a, b], i) => this.bones[i].set(p[a], p[b], (a < 5 ? 0.011 : 0.009) * scale));
     p.forEach((q, i) => this.knuckles[i].set(q, (i === 0 ? 0.016 : 0.011) * scale));
     const pos = this.palmGeometry.attributes.position;
@@ -524,6 +517,8 @@ function tick(now) {
   people.forEach(p => p.update(dt, now));
   freeHands.forEach(h => h.update(dt));
   if (autoFrame) frameScene(dt);
+  grab.update([...people.flatMap(p => [p.hands[L.lWr], p.hands[L.rWr]].filter(Boolean)),
+               ...freeHands.map(h => h.hand)], dt);
 
   if (recording) status.textContent = `Recording… ${((now - recordStart) / 1000).toFixed(1)} s, ${recording.length} frames`;
   else if (playback) status.textContent = `Playing back ${playback.frames.length} frames`;

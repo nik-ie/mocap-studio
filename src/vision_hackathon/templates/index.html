@@ -8,11 +8,21 @@
     body { margin: 0; background: #111; color: #eee; font-family: system-ui, sans-serif;
            display: flex; flex-direction: column; align-items: center; min-height: 100vh; }
     header { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; align-items: center;
-             justify-content: center; padding: .75rem 16px; }
+             justify-content: flex-start; align-self: stretch; padding: .75rem 16px; }
     h1 { font-size: 1.1rem; font-weight: 500; margin: 0; }
     label { font-size: .9rem; cursor: pointer; user-select: none; }
     .swatch { display: inline-block; width: .7em; height: .7em; border-radius: 2px; margin-right: .3em; }
-    #stats { font-size: .8rem; color: #999; font-variant-numeric: tabular-nums; }
+    #hud { position: absolute; left: 8px; top: 8px; width: 15rem; max-width: calc(100% - 16px);
+           max-height: calc(100% - 16px); overflow: auto; box-sizing: border-box; padding: .5rem .65rem;
+           border-radius: 6px; background: rgba(17, 17, 17, .75); backdrop-filter: blur(4px);
+           font: .72rem/1.4 ui-monospace, monospace; color: #ddd; }
+    #hud[hidden] { display: none; }
+    #hud h3 { font: inherit; color: #888; text-transform: uppercase; letter-spacing: .06em; margin: .45rem 0 .1rem; }
+    #hud h3:first-child { margin-top: 0; }
+    #hud .row { display: flex; justify-content: space-between; gap: 1ch; }
+    #hud .dim { color: #777; }
+    #hud .flag { padding: 0 .4em; border-radius: 3px; background: #333; }
+    #hud .flag.on { background: #2e7d32; color: #fff; }
     #stage { position: relative; overflow: hidden; border-radius: 6px; background: #000; }
     #stream { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate({{ rotate }}deg); }
     #view, #motion { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -32,12 +42,24 @@
     #spelled .pending { opacity: .45; }
     button { background: #333; color: #eee; border: 0; border-radius: 6px; padding: .4rem .8rem; cursor: pointer; }
     a { color: #8ab4f8; font-size: .9rem; margin-bottom: 1rem; }
-    #avatars { width: min(960px, calc(100vw - 32px)); margin: .5rem 16px 1rem; }
-    #avatars header { padding: 0 0 .5rem; justify-content: flex-start; gap: .5rem; }
-    #avatars h2 { font-size: 1rem; font-weight: 500; margin: 0 .5rem 0 0; }
-    #scene3d { height: min(480px, 70vw); border-radius: 6px; overflow: hidden; background: #181818; }
-    #scene3d canvas { display: block; }
-    #scene3d-status { font-size: .8rem; color: #999; margin-left: auto; }
+    #avatars, #grab, #build { width: min(960px, calc(100vw - 32px)); margin: .5rem 16px 1rem; }
+    #avatars header, #grab header, #build header { padding: 0 0 .5rem; justify-content: flex-start; gap: .5rem; }
+    #avatars h2, #grab h2, #build h2 { font-size: 1rem; font-weight: 500; margin: 0 .5rem 0 0; }
+    #scene3d, #grab3d, #voxel3d { height: min(480px, 70vw); border-radius: 6px; overflow: hidden; background: #181818; }
+    #scene3d canvas, #grab3d canvas, #voxel3d canvas { display: block; }
+    #scene3d-status, #grab3d-status, #voxel3d-status { font-size: .8rem; color: #999; margin-left: auto; }
+    #voxel3d { position: relative; }
+    #voxel-colour { width: 1.4rem; height: 1.4rem; border-radius: 4px; border: 2px solid #555; cursor: pointer; }
+    /* Hand cursor in the build view: ring colour shows the gesture forming, and it pulses on acting. */
+    .voxel-cursor { position: absolute; width: 22px; height: 22px; margin: -13px 0 0 -13px; border: 2px solid #fff;
+                    border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, .6); pointer-events: none;
+                    transition: transform .12s, border-color .12s; }
+    .voxel-cursor[hidden] { display: none; }
+    .voxel-cursor[data-pose="pinch"] { border-color: #66bb6a; transform: scale(.7); }
+    .voxel-cursor[data-pose="fist"] { border-color: #ef5350; transform: scale(.7); }
+    .voxel-cursor[data-pose="victory"] { border-color: #ffca28; }
+    .voxel-cursor.fired { animation: fired .3s; }
+    @keyframes fired { 50% { transform: scale(1.8); } }
     button.active { background: #c62828; }
     button:disabled { opacity: .4; cursor: default; }
     .file-button { background: #333; border-radius: 6px; padding: .4rem .8rem; font-size: .9rem; }
@@ -57,13 +79,14 @@
       <option value="colors">colours</option>
     </select>
     <label><input type="checkbox" data-mode="kalman">Kalman</label>
-    <span id="stats">waiting for detections…</span>
+    <label><input type="checkbox" id="hud-toggle" checked>Stats</label>
   </header>
   <div id="stage">
     <img id="stream" src="/stream.mjpg" alt="Live camera stream">
     <canvas id="motion"></canvas>
     <canvas id="view"></canvas>
     <canvas id="legend" width="144" height="144" hidden></canvas>
+    <div id="hud"><span class="dim">waiting for detections…</span></div>
   </div>
   <div id="spelling" hidden>
     <span id="spelled"></span>
@@ -80,6 +103,25 @@
       <span id="scene3d-status"></span>
     </header>
     <div id="scene3d"></div>
+  </section>
+  <section id="grab">
+    <header>
+      <h2>Grab</h2>
+      <label><input id="grab-rotate" type="checkbox" checked>Rotate with hand</label>
+      <button id="grab-reset">Reset</button>
+      <span id="grab3d-status"></span>
+    </header>
+    <div id="grab3d"></div>
+  </section>
+  <section id="build">
+    <header>
+      <h2>Build</h2>
+      <span id="voxel-colour" title="Block colour: show ✌️ or click to change"></span>
+      <label><input id="voxel-mirror" type="checkbox" checked>Mirror</label>
+      <button id="voxel-reset">Reset</button>
+      <span id="voxel3d-status"></span>
+    </header>
+    <div id="voxel3d"></div>
   </section>
   <a href="/snapshot.jpg" download="snapshot.jpg">Save snapshot</a>
 
@@ -269,12 +311,101 @@
       results = JSON.parse(e.data);
       motion = decodeMotion(results.motion);
       window.dispatchEvent(new CustomEvent("vision-results", { detail: results }));
-      document.getElementById("stats").textContent = Object.entries(results.fps)
-        .filter(([, fps]) => fps > 0).map(([name, fps]) => `${name} ${fps} fps`).join(" · ");
       summarize();
       spell();
+      trackSigns();
+      updateMotionFlag();
+      renderHud();
       draw();
     };
+
+    // Stats pane over the video: rates, what is tracked, signs seen, whether anything is moving.
+    const hud = document.getElementById("hud");
+    const hudToggle = document.getElementById("hud-toggle");
+    try { hudToggle.checked = localStorage.getItem("hud") !== "off"; } catch {}
+    hud.hidden = !hudToggle.checked;
+    hudToggle.addEventListener("change", () => {
+      hud.hidden = !hudToggle.checked;
+      try { localStorage.setItem("hud", hudToggle.checked ? "on" : "off"); } catch {}
+    });
+
+    // Signs seen this session: counted each time one newly appears with a confident score.
+    const signsSeen = new Map();
+    let signsNow = new Set();
+    function trackSigns() {
+      const now = new Set(results.gestures.filter(h => h.sign && h.sign_score >= MIN_SCORE).map(h => h.sign));
+      for (const sign of now) if (!signsNow.has(sign)) signsSeen.set(sign, (signsSeen.get(sign) ?? 0) + 1);
+      signsNow = now;
+    }
+
+    // Motion flag: something is moving when enough of the flow field exceeds a speed; held on
+    // briefly so it does not flicker between updates.
+    const MOVING_SPEED = 0.05, MOVING_AREA = 0.01, MOVING_HOLD_MS = 400;  // frame widths/s, fraction
+    const ARROWS = ["→", "↘", "↓", "↙", "←", "↖", "↑", "↗"];
+    let motionStats = null, movingUntil = 0;
+    function updateMotionFlag() {
+      if (!motion) { motionStats = null; return; }
+      const { u, v } = motion;
+      let n = 0, su = 0, sv = 0, peak = 0;
+      for (let i = 0; i < u.length; i++) {
+        const speed = Math.hypot(u[i], v[i]);
+        peak = Math.max(peak, speed);
+        if (speed > MOVING_SPEED) { n++; su += u[i]; sv += v[i]; }
+      }
+      const area = n / u.length, now = performance.now();
+      if (area >= MOVING_AREA) movingUntil = now + MOVING_HOLD_MS;
+      const dir = n ? ARROWS[(Math.round(Math.atan2(sv, su) / (Math.PI / 4)) + 8) % 8] : "";
+      motionStats = { moving: now < movingUntil, area, peak, dir };
+    }
+
+    let grabState = { holding: false, pinching: 0 };
+    window.addEventListener("grab-state", e => { grabState = e.detail; renderHud(); });
+    let voxelState = { blocks: 0, pose: null };
+    window.addEventListener("voxel-state", e => { voxelState = e.detail; renderHud(); });
+
+    const row = (left, right = "") => `<div class="row"><span>${left}</span><span>${right}</span></div>`;
+    const none = '<div class="dim">none</div>';
+    const flag = (on, text) => `<span class="flag${on ? " on" : ""}">${text}</span>`;
+
+    function renderHud() {
+      if (hud.hidden) return;
+      const html = [];
+      const fps = Object.entries(results.fps).filter(([, f]) => f > 0);
+      html.push("<h3>Rates</h3>", fps.length
+        ? fps.map(([name, f]) => row(name, `${f.toFixed(1)} fps`)).join("")
+        : '<div class="dim">waiting for detections…</div>');
+
+      const objects = {};
+      for (const o of results.objects) {
+        const e = objects[o.label] ??= { n: 0, best: 0 };
+        e.n++; e.best = Math.max(e.best, o.score);
+      }
+      html.push("<h3>Objects</h3>", Object.keys(objects).length
+        ? Object.entries(objects).sort((a, b) => b[1].n - a[1].n)
+            .map(([label, e]) => row(e.n > 1 ? `${e.n}× ${label}` : label, `${Math.round(e.best * 100)}%`)).join("")
+        : none);
+
+      html.push("<h3>People & hands</h3>", row("people", results.poses.length), row("hands", results.gestures.length));
+      for (const h of results.gestures) {
+        const what = [h.gesture && h.gesture !== "None" ? `${GESTURE_EMOJI[h.gesture] ?? ""} ${h.gesture.replace("_", " ")}` : "",
+                      h.sign ? `sign ${h.sign}` : ""].filter(Boolean).join(", ");
+        html.push(row(`· ${h.handedness ?? "hand"}`, what || '<span class="dim">–</span>'));
+      }
+
+      html.push("<h3>Signs</h3>", row("now", signsNow.size ? [...signsNow].join(" ") : '<span class="dim">–</span>'));
+      if (signsSeen.size) html.push(row("seen", [...signsSeen].map(([s, n]) => n > 1 ? `${s}×${n}` : s).join(" ")));
+
+      html.push("<h3>Motion</h3>", motionStats
+        ? row(flag(motionStats.moving, motionStats.moving ? `MOVING ${motionStats.dir}` : "still"),
+              `${Math.round(motionStats.area * 100)}% · peak ${motionStats.peak.toFixed(2)}`)
+        : '<div class="dim">off (enable Motion)</div>');
+
+      html.push("<h3>Grab</h3>", row(flag(grabState.holding, grabState.holding ? "HOLDING" : "idle"),
+                                     `${grabState.pinching} pinching`));
+      html.push("<h3>Build</h3>", row(voxelState.pose ? flag(voxelState.pose !== "open", voxelState.pose)
+                                                      : '<span class="dim">no hand</span>', `${voxelState.blocks} blocks`));
+      hud.innerHTML = html.join("");
+    }
 
     // Fingerspelling: a letter is typed once it has been held confidently for HOLD_MS.
     // It can repeat only after the hand changes sign or leaves; a long pause adds a space.
@@ -317,5 +448,6 @@
                    "three/addons/": "/static/vendor/addons/" } }
   </script>
   <script type="module" src="/static/avatar.js"></script>
+  <script type="module" src="/static/voxel.js"></script>
 </body>
 </html>

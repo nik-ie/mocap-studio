@@ -42,6 +42,7 @@ const PALM = [0, 1, 5, 9, 13, 17];
 
 const container = document.getElementById("scene3d");
 const status = document.getElementById("scene3d-status");
+const mirrorToggle = document.getElementById("avatar-mirror");
 const { renderer, scene, camera, controls } = createView(container, {
   camera: [0, 1.4, 4.2], target: [0, 0.9, 0], sun: [2, 5, 4],
   shadow: { left: -4, right: 4, top: 4, bottom: -1 },
@@ -486,7 +487,7 @@ function frameScene(dt) {
   people.forEach(p => p.current.forEach(q => bounds.expandByPoint(q)));
   freeHands.forEach(h => h.current.forEach(q => bounds.expandByPoint(q)));
   if (bounds.isEmpty()) return;
-  const centre = bounds.getCenter(new THREE.Vector3()), size = bounds.getSize(new THREE.Vector3());
+  const centre = bounds.getCenter(new THREE.Vector3()).applyMatrix4(scene.matrix), size = bounds.getSize(new THREE.Vector3());
   const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
   const dist = Math.max(Math.max(size.y, 1.2) * 0.65 / tan,
                         Math.max(size.x, 0.8) * 0.6 / (tan * camera.aspect), 1.5) + size.z / 2;
@@ -516,6 +517,9 @@ function tick(now) {
   forget(now);
   people.forEach(p => p.update(dt, now));
   freeHands.forEach(h => h.update(dt));
+  // Mirrored by flipping the whole scene; three.js flips face winding to match.
+  scene.scale.x = mirrorToggle.checked ? -1 : 1;
+  scene.updateMatrix();
   if (autoFrame) frameScene(dt);
   grab.update([...people.flatMap(p => [p.hands[L.lWr], p.hands[L.rWr]].filter(Boolean)),
                ...freeHands.map(h => h.hand)], dt);

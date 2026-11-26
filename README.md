@@ -48,6 +48,11 @@ Live preview of the Raspberry Pi 4 camera in the browser, with MediaPipe running
   test on the hand landmarks otherwise. With a mouse: click to place, right-click to break, drag
   to orbit. The world is kept in the browser's local storage; *Reset* restores the flat ground.
 
+Every view has a **Mirror** checkbox, remembered per browser, so it moves like your reflection:
+the video (and its overlays, with text kept readable), the 3D view, the grab view (your hand's
+movement and twist are reflected onto the cube) and the build view (the cursor follows your
+fingertip left/right as in a mirror; on by default).
+
 The video is a full-rate MJPEG stream from `rpicam-vid`; inference runs separately on half-res
 frames and its results are pushed to the browser over server-sent events and drawn on a canvas.
 Each task can be toggled from the page (fewer tasks → higher detection fps).

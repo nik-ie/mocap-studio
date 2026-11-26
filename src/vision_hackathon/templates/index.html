@@ -28,6 +28,9 @@
     #view, #motion { position: absolute; inset: 0; width: 100%; height: 100%; }
     /* Multiply: zero motion is white in the colour code, so still areas keep the video as is. */
     #motion { mix-blend-mode: multiply; }
+    /* Mirrored video: the image and motion colours flip with CSS; overlays are drawn mirrored so text reads. */
+    #stage.mirrored #stream { transform: translate(-50%, -50%) scaleX(-1) rotate({{ rotate }}deg); }
+    #stage.mirrored #motion, #stage.mirrored #legend { transform: scaleX(-1); }
     #legend { position: absolute; right: 8px; bottom: 8px; width: 72px; height: 72px; }
     #legend[hidden] { display: none; }
     select { background: #333; color: #eee; border: 0; border-radius: 6px; padding: .2rem .4rem; }
@@ -79,6 +82,7 @@
       <option value="colors">colours</option>
     </select>
     <label><input type="checkbox" data-mode="kalman">Kalman</label>
+    <label><input type="checkbox" id="video-mirror" data-remember>Mirror</label>
     <label><input type="checkbox" id="hud-toggle" checked>Stats</label>
   </header>
   <div id="stage">
@@ -96,6 +100,7 @@
   <section id="avatars">
     <header>
       <h2>3D</h2>
+      <label><input id="avatar-mirror" type="checkbox" data-remember>Mirror</label>
       <button id="record">● Record</button>
       <button id="play">▶ Play</button>
       <button id="download">Download</button>
@@ -108,6 +113,7 @@
     <header>
       <h2>Grab</h2>
       <label><input id="grab-rotate" type="checkbox" checked>Rotate with hand</label>
+      <label><input id="grab-mirror" type="checkbox" data-remember>Mirror</label>
       <button id="grab-reset">Reset</button>
       <span id="grab3d-status"></span>
     </header>
@@ -117,7 +123,7 @@
     <header>
       <h2>Build</h2>
       <span id="voxel-colour" title="Block colour: show ✌️ or click to change"></span>
-      <label><input id="voxel-mirror" type="checkbox" checked>Mirror</label>
+      <label><input id="voxel-mirror" type="checkbox" checked data-remember>Mirror</label>
       <button id="voxel-reset">Reset</button>
       <span id="voxel3d-status"></span>
     </header>
@@ -150,6 +156,23 @@
 
     // The <img> shows the stream rotated with CSS; the canvas on top holds the overlays,
     // in the rotated frame's coordinates (which is what the server reports).
+    // Checkboxes marked data-remember keep their state in this browser.
+    for (const box of document.querySelectorAll("input[data-remember]")) {
+      try { const v = localStorage.getItem(`check:${box.id}`); if (v !== null) box.checked = v === "1"; } catch {}
+      box.addEventListener("change", () => { try { localStorage.setItem(`check:${box.id}`, box.checked ? "1" : "0"); } catch {} });
+    }
+
+    // Mirror the video and its overlays, so it moves like your reflection.
+    const videoMirror = document.getElementById("video-mirror");
+    let mirror = false;
+    const mx = x => mirror ? 1 - x : x;
+    function setMirror() {
+      mirror = videoMirror.checked;
+      stage.classList.toggle("mirrored", mirror);
+      draw();
+    }
+    videoMirror.addEventListener("change", setMirror);
+
     function layout() {
       const sideways = ROTATE === 90 || ROTATE === 270;
       const fw = sideways ? HEIGHT : WIDTH, fh = sideways ? WIDTH : HEIGHT;
@@ -221,10 +244,10 @@
       // Arrows: every other cell, length = displacement over ARROW_SECONDS.
       ctx.lineCap = "round";
       for (let y = 1; y < h; y += 2) for (let x = 1; x < w; x += 2) {
-        const i = y * w + x, dx = u[i] * cw * ARROW_SECONDS, dy = v[i] * cw * ARROW_SECONDS;
+        const i = y * w + x, dx = (mirror ? -u[i] : u[i]) * cw * ARROW_SECONDS, dy = v[i] * cw * ARROW_SECONDS;
         const len = Math.hypot(dx, dy);
         if (len < 2 * devicePixelRatio) continue;
-        const x0 = (x + 0.5) / w * cw, y0 = (y + 0.5) / h * ch, x1 = x0 + dx, y1 = y0 + dy;
+        const x0 = mx((x + 0.5) / w) * cw, y0 = (y + 0.5) / h * ch, x1 = x0 + dx, y1 = y0 + dy;
         const head = Math.min(len * 0.4, 6 * devicePixelRatio), a = Math.atan2(dy, dx);
         const path = () => {
           ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
@@ -267,17 +290,17 @@
       for (const [a, b] of edges) {
         const p = points[a], q = points[b];
         if ((p[2] ?? 1) < minVis || (q[2] ?? 1) < minVis) continue;
-        ctx.beginPath(); ctx.moveTo(p[0] * cw, p[1] * ch); ctx.lineTo(q[0] * cw, q[1] * ch); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(mx(p[0]) * cw, p[1] * ch); ctx.lineTo(mx(q[0]) * cw, q[1] * ch); ctx.stroke();
       }
       for (const p of points) {
         if ((p[2] ?? 1) < minVis) continue;
-        ctx.beginPath(); ctx.arc(p[0] * cw, p[1] * ch, ctx.lineWidth * 1.5, 0, 2 * Math.PI); ctx.fill();
+        ctx.beginPath(); ctx.arc(mx(p[0]) * cw, p[1] * ch, ctx.lineWidth * 1.5, 0, 2 * Math.PI); ctx.fill();
       }
     }
 
     function drawResults(cw, ch) {
       for (const o of results.objects) {
-        const [x, y, w, h] = o.box;
+        const [bx, y, w, h] = o.box, x = mirror ? 1 - bx - w : bx;
         ctx.strokeStyle = COLORS.objects; ctx.lineWidth = Math.max(2, cw / 250);
         ctx.strokeRect(x * cw, y * ch, w * cw, h * ch);
         label(`${o.label} ${Math.round(o.score * 100)}%`, x * cw, Math.max(y * ch, 30), COLORS.objects);
@@ -287,10 +310,10 @@
         skeleton(hand.landmarks, HAND_EDGES, hand.gesture ? COLORS.gestures : COLORS.signs, cw, ch);
         if (hand.gesture && hand.gesture !== "None") {
           const [x, y] = hand.landmarks[0];
-          label(`${GESTURE_EMOJI[hand.gesture] ?? ""} ${hand.gesture.replace("_", " ")}`, x * cw, y * ch + 40, COLORS.gestures);
+          label(`${GESTURE_EMOJI[hand.gesture] ?? ""} ${hand.gesture.replace("_", " ")}`, mx(x) * cw, y * ch + 40, COLORS.gestures);
         }
         if (hand.sign) {
-          const xs = hand.landmarks.map(p => p[0]), ys = hand.landmarks.map(p => p[1]);
+          const xs = hand.landmarks.map(p => mx(p[0])), ys = hand.landmarks.map(p => p[1]);
           const top = Math.min(...ys) * ch - 8;
           label(`${hand.sign} ${Math.round(hand.sign_score * 100)}%`, Math.min(...xs) * cw, Math.max(top, 60), COLORS.signs, 2);
         }
@@ -442,6 +465,7 @@
 
     window.addEventListener("resize", layout);
     layout();
+    setMirror();
   </script>
   <script type="importmap">
     { "imports": { "three": "/static/vendor/three.module.min.js",

@@ -15,6 +15,7 @@ const FACE_COLORS = [0xef5350, 0x26a69a, 0x66bb6a, 0xffca28, 0x42a5f5, 0xab47bc]
 const container = document.getElementById("grab3d");
 const status = document.getElementById("grab3d-status");
 const rotateToggle = document.getElementById("grab-rotate");
+const mirrorToggle = document.getElementById("grab-mirror");
 const { renderer, scene, camera, controls } = createView(container, {
   camera: [0, 2.2, 7],  // far enough back to see the whole BOUNDS
   target: [0, 1.2, 0], sun: [2, 6, 3], shadow: { left: -4, right: 4, top: 4, bottom: -4 },
@@ -61,11 +62,15 @@ export function update(hands, dt) {
     }
   }
   if (holder) {
-    target.position.copy(holder.grip).sub(start.grip).multiplyScalar(GAIN).add(start.position);
+    const move = holder.grip.clone().sub(start.grip);
+    if (mirrorToggle.checked) move.x = -move.x;
+    target.position.copy(move).multiplyScalar(GAIN).add(start.position);
     BOUNDS.clampPoint(target.position, target.position);
     if (rotateToggle.checked) {
       // The hand's rotation since the pinch began, applied on top of the cube's rotation then.
       const turn = holder.orientation.clone().multiply(start.orientation.clone().invert());
+      // Reflecting x maps a rotation's quaternion (x, y, z, w) to (x, -y, -z, w).
+      if (mirrorToggle.checked) turn.set(turn.x, -turn.y, -turn.z, turn.w);
       target.quaternion.copy(turn).multiply(start.quaternion);
     }
   }

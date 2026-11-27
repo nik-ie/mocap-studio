@@ -106,9 +106,15 @@ class OpenCVCamera(Camera):
         self.capture.set(cv2.CAP_PROP_FRAME_WIDTH, width)
         self.capture.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
         self.capture.set(cv2.CAP_PROP_FPS, fps)
-        ok, frame = self.capture.read()
+        # A webcam can take a moment after opening (and after the resolution change) to deliver.
+        deadline = time.monotonic() + 3
+        while not (result := self.capture.read())[0] and time.monotonic() < deadline:
+            time.sleep(0.05)
+        ok, frame = result
         if not ok:
-            raise RuntimeError(f"Camera {source!r} opened but returned no frames")
+            raise RuntimeError(
+                f"Camera {source!r} opened but returned no frames for 3 s. Is another app using it?"
+            )
         self.height, self.width = frame.shape[:2]
         self.encode_params = [cv2.IMWRITE_JPEG_QUALITY, quality]
         self.buffer = FrameBuffer()

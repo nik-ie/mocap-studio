@@ -189,7 +189,8 @@ class Vision:
         result = self.pose_landmarker.detect_for_video(image, timestamp)
         return [
             {
-                "image": [[round(lm.x, 3), round(lm.y, 3), round(lm.visibility, 2)] for lm in landmarks],
+                # 4 decimals: the window view measures distance from the few pixels between the eyes.
+                "image": [[round(lm.x, 4), round(lm.y, 4), round(lm.visibility, 2)] for lm in landmarks],
                 # Metric 3D, origin between the hips: drives the 3D humanoid.
                 "world": [[round(lm.x, 3), round(lm.y, 3), round(lm.z, 3)] for lm in world],
             }

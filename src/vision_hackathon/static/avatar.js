@@ -183,15 +183,13 @@ class Head {
 const PINCH_MAT = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.8 });
 
 /**
- * 21-joint hand: finger bones, knuckles and a palm surface. Also tracks whether thumb and index
- * are pinched together, the point between them (`grip`) and the palm's orientation, which drive
- * the grab view.
+ * 21-joint hand: finger bones, knuckles and a palm surface, with a ball between thumb and index
+ * tips while they are pinched together.
  */
 class Hand {
   constructor(parent, color) {
     this.pinched = false;
     this.grip = new THREE.Vector3();
-    this.orientation = new THREE.Quaternion();
     this.group = new THREE.Group();
     this.mat = material(color);
     this.bones = HAND_BONES.map(() => new Segment(this.group, this.mat));
@@ -213,12 +211,6 @@ class Hand {
     this.grip.addVectors(p[4], p[8]).multiplyScalar(0.5);
     this.pinchBall.set(this.grip, 0.014 * scale);
     this.pinchBall.mesh.visible = this.pinched;
-    // Palm frame: y from the wrist up the middle finger, x across the knuckles.
-    const y = new THREE.Vector3().subVectors(p[9], p[0]).normalize();
-    const x = new THREE.Vector3().subVectors(p[5], p[17]);
-    x.addScaledVector(y, -x.dot(y)).normalize();
-    const z = new THREE.Vector3().crossVectors(x, y);
-    this.orientation.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
 
     HAND_BONES.forEach(([a, b], i) => this.bones[i].set(p[a], p[b], (a < 5 ? 0.011 : 0.009) * scale));
     p.forEach((q, i) => this.knuckles[i].set(q, (i === 0 ? 0.016 : 0.011) * scale));
@@ -336,6 +328,7 @@ function match(tracked, detections, key) {
 
 function ingest(frame, now) {
   const poses = frame.poses || [], hands = (frame.gestures || []).filter(h => h.world);
+  grab.ingest(hands, now);
 
   // People: world landmarks around the hips, placed across the floor by where they are in the image.
   const detections = poses.map(pose => {
@@ -521,8 +514,6 @@ function tick(now) {
   scene.scale.x = mirrorToggle.checked ? -1 : 1;
   scene.updateMatrix();
   if (autoFrame) frameScene(dt);
-  grab.update([...people.flatMap(p => [p.hands[L.lWr], p.hands[L.rWr]].filter(Boolean)),
-               ...freeHands.map(h => h.hand)], dt);
 
   if (recording) status.textContent = `Recording… ${((now - recordStart) / 1000).toFixed(1)} s, ${recording.length} frames`;
   else if (playback) status.textContent = `Playing back ${playback.frames.length} frames`;

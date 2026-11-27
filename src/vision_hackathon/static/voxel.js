@@ -115,7 +115,7 @@ function setColour(c) {
 setColour(colour);
 swatch.addEventListener("click", () => setColour((colour + 1) % COLORS.length));
 
-const cursorEl = Object.assign(document.createElement("div"), { className: "voxel-cursor" });
+const cursorEl = Object.assign(document.createElement("div"), { className: "hand-cursor" });
 cursorEl.hidden = true;
 container.appendChild(cursorEl);
 

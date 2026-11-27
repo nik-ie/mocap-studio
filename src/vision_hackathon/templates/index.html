@@ -25,12 +25,15 @@
     #hud .flag.on { background: #2e7d32; color: #fff; }
     #stage { position: relative; overflow: hidden; border-radius: 6px; background: #000; }
     #stream { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(var(--rotate)); }
-    #view, #motion { position: absolute; inset: 0; width: 100%; height: 100%; }
+    /* Centred and sized by layout(), so they still cover the picture when the stage is fullscreen. */
+    #view, #motion { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
     /* Multiply: zero motion is white in the colour code, so still areas keep the video as is. */
     #motion { mix-blend-mode: multiply; }
     /* Mirrored video: the image and motion colours flip with CSS; overlays are drawn mirrored so text reads. */
     #stage.mirrored #stream { transform: translate(-50%, -50%) scaleX(-1) rotate(var(--rotate)); }
-    #stage.mirrored #motion, #stage.mirrored #legend { transform: scaleX(-1); }
+    #stage.mirrored #motion { transform: translate(-50%, -50%) scaleX(-1); }
+    #stage.mirrored #legend { transform: scaleX(-1); }
+    #stage:fullscreen { border-radius: 0; }
     #legend { position: absolute; right: 8px; bottom: 8px; width: 72px; height: 72px; }
     #legend[hidden] { display: none; }
     select { background: #333; color: #eee; border: 0; border-radius: 6px; padding: .2rem .4rem; }
@@ -45,23 +48,28 @@
     #spelled .pending { opacity: .45; }
     button { background: #333; color: #eee; border: 0; border-radius: 6px; padding: .4rem .8rem; cursor: pointer; }
     a { color: #8ab4f8; font-size: .9rem; margin-bottom: 1rem; }
-    #avatars, #grab, #build { width: min(960px, calc(100vw - 32px)); margin: .5rem 16px 1rem; }
-    #avatars header, #grab header, #build header { padding: 0 0 .5rem; justify-content: flex-start; gap: .5rem; }
-    #avatars h2, #grab h2, #build h2 { font-size: 1rem; font-weight: 500; margin: 0 .5rem 0 0; }
+    #avatars, #grab, #build, #window { width: min(960px, calc(100vw - 32px)); margin: .5rem 16px 1rem; }
+    #avatars header, #grab header, #build header, #window header { padding: 0 0 .5rem; justify-content: flex-start; gap: .5rem; }
+    #avatars h2, #grab h2, #build h2, #window h2 { font-size: 1rem; font-weight: 500; margin: 0 .5rem 0 0; }
     #scene3d, #grab3d, #voxel3d { height: min(480px, 70vw); border-radius: 6px; overflow: hidden; background: #181818; }
     #scene3d canvas, #grab3d canvas, #voxel3d canvas { display: block; }
     #scene3d-status, #grab3d-status, #voxel3d-status { font-size: .8rem; color: #999; margin-left: auto; }
-    #voxel3d { position: relative; }
+    #grab3d, #voxel3d { position: relative; }
+    #scene3d:fullscreen, #grab3d:fullscreen, #voxel3d:fullscreen, #window3d:fullscreen { height: 100vh; border-radius: 0; }
+    #window3d { height: min(480px, 70vw); border-radius: 6px; overflow: hidden; background: #000; }
+    #window3d canvas { display: block; }
+    #window3d-status { font-size: .8rem; color: #999; margin-left: auto; }
+    #window-distance { width: 3.5rem; }
     #voxel-colour { width: 1.4rem; height: 1.4rem; border-radius: 4px; border: 2px solid #555; cursor: pointer; }
-    /* Hand cursor in the build view: ring colour shows the gesture forming, and it pulses on acting. */
-    .voxel-cursor { position: absolute; width: 22px; height: 22px; margin: -13px 0 0 -13px; border: 2px solid #fff;
+    /* Hand cursor in the grab and build views: ring colour shows the gesture forming, and it pulses on acting. */
+    .hand-cursor { position: absolute; width: 22px; height: 22px; margin: -13px 0 0 -13px; border: 2px solid #fff;
                     border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, .6); pointer-events: none;
                     transition: transform .12s, border-color .12s; }
-    .voxel-cursor[hidden] { display: none; }
-    .voxel-cursor[data-pose="pinch"] { border-color: #66bb6a; transform: scale(.7); }
-    .voxel-cursor[data-pose="fist"] { border-color: #ef5350; transform: scale(.7); }
-    .voxel-cursor[data-pose="victory"] { border-color: #ffca28; }
-    .voxel-cursor.fired { animation: fired .3s; }
+    .hand-cursor[hidden] { display: none; }
+    .hand-cursor[data-pose="pinch"] { border-color: #66bb6a; transform: scale(.7); }
+    .hand-cursor[data-pose="fist"] { border-color: #ef5350; transform: scale(.7); }
+    .hand-cursor[data-pose="victory"] { border-color: #ffca28; }
+    .hand-cursor.fired { animation: fired .3s; }
     @keyframes fired { 50% { transform: scale(1.8); } }
     button.active { background: #c62828; }
     button:disabled { opacity: .4; cursor: default; }
@@ -88,6 +96,7 @@
       <option value="180">180°</option><option value="270">270°</option>
     </select></label>
     <label><input type="checkbox" id="hud-toggle" checked>Stats</label>
+    <button data-fullscreen="stage">⛶ Fullscreen</button>
   </header>
   <div id="stage">
     <img id="stream" src="/stream.mjpg" alt="Live camera stream">
@@ -109,6 +118,7 @@
       <button id="play">▶ Play</button>
       <button id="download">Download</button>
       <label class="file-button">Load<input id="load" type="file" accept="application/json,.json"></label>
+      <button data-fullscreen="scene3d">⛶ Fullscreen</button>
       <span id="scene3d-status"></span>
     </header>
     <div id="scene3d"></div>
@@ -117,8 +127,9 @@
     <header>
       <h2>Grab</h2>
       <label><input id="grab-rotate" type="checkbox" checked>Rotate with hand</label>
-      <label><input id="grab-mirror" type="checkbox" data-remember>Mirror</label>
+      <label><input id="grab-mirror" type="checkbox" checked data-remember>Mirror</label>
       <button id="grab-reset">Reset</button>
+      <button data-fullscreen="grab3d">⛶ Fullscreen</button>
       <span id="grab3d-status"></span>
     </header>
     <div id="grab3d"></div>
@@ -129,9 +140,31 @@
       <span id="voxel-colour" title="Block colour: show ✌️ or click to change"></span>
       <label><input id="voxel-mirror" type="checkbox" checked data-remember>Mirror</label>
       <button id="voxel-reset">Reset</button>
+      <button data-fullscreen="voxel3d">⛶ Fullscreen</button>
       <span id="voxel3d-status"></span>
     </header>
     <div id="voxel3d"></div>
+  </section>
+  <section id="window" data-camera-width="{{ width }}" data-camera-height="{{ height }}">
+    <header>
+      <h2>Window</h2>
+      <label>Screen <select id="window-screen" data-remember>
+        <option value="mbp14">MacBook Pro 14"</option>
+        <option value="lcd27">27" 16:9</option>
+      </select></label>
+      <label>Camera <select id="window-camera" data-remember>
+        <option value="picam3">Pi Camera 3 (66°)</option>
+        <option value="picam3wide">Pi Camera 3 Wide (102°)</option>
+        <option value="picamv2">Pi Camera v2 (62°)</option>
+        <option value="webcam">Webcam (~65°)</option>
+      </select></label>
+      <label title="Tick if the camera feed is a mirror image"><input id="window-mirror" type="checkbox" data-remember>Mirror</label>
+      <label title="Sit this far from the screen and press Calibrate">At <input id="window-distance" type="number" min="20" max="400" value="60" data-remember> cm
+        <button id="window-calibrate">Calibrate</button></label>
+      <button data-fullscreen="window3d">⛶ Fullscreen</button>
+      <span id="window3d-status"></span>
+    </header>
+    <div id="window3d"></div>
   </section>
   <a href="/snapshot.jpg" download="snapshot.jpg">Save snapshot</a>
 
@@ -162,9 +195,19 @@
     // The <img> shows the stream rotated with CSS; the canvas on top holds the overlays,
     // in the rotated frame's coordinates (which is what the server reports).
     // Checkboxes marked data-remember keep their state in this browser.
-    for (const box of document.querySelectorAll("input[data-remember]")) {
+    for (const box of document.querySelectorAll("input[type=checkbox][data-remember]")) {
       try { const v = localStorage.getItem(`check:${box.id}`); if (v !== null) box.checked = v === "1"; } catch {}
       box.addEventListener("change", () => { try { localStorage.setItem(`check:${box.id}`, box.checked ? "1" : "0"); } catch {} });
+    }
+    // Fullscreen buttons: each fills the screen with its view; Esc leaves.
+    for (const btn of document.querySelectorAll("button[data-fullscreen]")) {
+      btn.addEventListener("click", () => document.getElementById(btn.dataset.fullscreen).requestFullscreen?.());
+    }
+
+    // Other inputs and menus marked data-remember keep their value.
+    for (const input of document.querySelectorAll("select[data-remember], input:not([type=checkbox])[data-remember]")) {
+      try { const v = localStorage.getItem(`value:${input.id}`); if (v !== null) input.value = v; } catch {}
+      input.addEventListener("change", () => { try { localStorage.setItem(`value:${input.id}`, input.value); } catch {} });
     }
 
     // Mirror the video and its overlays, so it moves like your reflection.
@@ -181,11 +224,13 @@
     function layout() {
       const sideways = rotate === 90 || rotate === 270;
       const fw = sideways ? HEIGHT : WIDTH, fh = sideways ? WIDTH : HEIGHT;
-      const maxW = window.innerWidth - 32, maxH = window.innerHeight - 13 * 16;
+      const full = document.fullscreenElement === stage;
+      const maxW = window.innerWidth - (full ? 0 : 32), maxH = window.innerHeight - (full ? 0 : 13 * 16);
       const scale = Math.min(maxW / fw, maxH / fh);
       const sw = Math.round(fw * scale), sh = Math.round(fh * scale);
       stage.style.width = `${sw}px`; stage.style.height = `${sh}px`;
       img.style.width = `${sideways ? sh : sw}px`; img.style.height = `${sideways ? sw : sh}px`;
+      for (const c of [canvas, motionCanvas]) { c.style.width = `${sw}px`; c.style.height = `${sh}px`; }
       canvas.width = motionCanvas.width = sw * devicePixelRatio;
       canvas.height = motionCanvas.height = sh * devicePixelRatio;
       draw();
@@ -389,10 +434,12 @@
       motionStats = { moving: now < movingUntil, area, peak, dir };
     }
 
-    let grabState = { holding: false, pinching: 0 };
+    let grabState = { holding: null, pinching: false };
     window.addEventListener("grab-state", e => { grabState = e.detail; renderHud(); });
     let voxelState = { blocks: 0, pose: null };
     window.addEventListener("voxel-state", e => { voxelState = e.detail; renderHud(); });
+    let windowState = { tracking: false, distance: null };
+    window.addEventListener("window-state", e => { windowState = e.detail; renderHud(); });
 
     const row = (left, right = "") => `<div class="row"><span>${left}</span><span>${right}</span></div>`;
     const none = '<div class="dim">none</div>';
@@ -431,10 +478,12 @@
               `${Math.round(motionStats.area * 100)}% · peak ${motionStats.peak.toFixed(2)}`)
         : '<div class="dim">off (enable Motion)</div>');
 
-      html.push("<h3>Grab</h3>", row(flag(grabState.holding, grabState.holding ? "HOLDING" : "idle"),
-                                     `${grabState.pinching} pinching`));
+      html.push("<h3>Grab</h3>", row(flag(grabState.holding, grabState.holding ? `HOLDING ${grabState.holding}` : "idle"),
+                                     grabState.pinching ? "pinching" : ""));
       html.push("<h3>Build</h3>", row(voxelState.pose ? flag(voxelState.pose !== "open", voxelState.pose)
                                                       : '<span class="dim">no hand</span>', `${voxelState.blocks} blocks`));
+      html.push("<h3>Window</h3>", row(flag(windowState.tracking, windowState.tracking ? "TRACKING" : "no face"),
+                                       windowState.tracking ? `${windowState.distance} cm away` : ""));
       hud.innerHTML = html.join("");
     }
 
@@ -491,6 +540,7 @@
     });
 
     window.addEventListener("resize", layout);
+    document.addEventListener("fullscreenchange", layout);
     setRotate(rotate);
     setMirror();
   </script>
@@ -500,5 +550,6 @@
   </script>
   <script type="module" src="/static/avatar.js"></script>
   <script type="module" src="/static/voxel.js"></script>
+  <script type="module" src="/static/window3d.js"></script>
 </body>
 </html>

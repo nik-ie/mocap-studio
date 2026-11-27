@@ -9,10 +9,11 @@ from pathlib import Path
 from flask import Flask, Response, jsonify, render_template, request
 
 from vision_hackathon.camera import Camera, open_camera
+from vision_hackathon.lid import LidSensor
 from vision_hackathon.vision import Vision
 
 
-def create_app(camera: Camera, vision: Vision) -> Flask:
+def create_app(camera: Camera, vision: Vision, lid: LidSensor) -> Flask:
     app = Flask(__name__)
 
     @app.route("/")
@@ -41,7 +42,9 @@ def create_app(camera: Camera, vision: Vision) -> Flask:
     def events():
         def generate():
             while True:
-                yield f"data: {json.dumps(vision.wait_results() | {'rotate': vision.rotate})}\n\n"
+                results = vision.wait_results()
+                shared = {"rotate": vision.rotate, "lid": lid.angle}
+                yield f"data: {json.dumps(results | shared)}\n\n"
 
         return Response(generate(), mimetype="text/event-stream")
 
@@ -93,7 +96,7 @@ def main():
     atexit.register(camera.stop)
     vision.start()
 
-    app = create_app(camera, vision)
+    app = create_app(camera, vision, LidSensor())
     app.run(host=args.host, port=args.port, threaded=True)
 
 

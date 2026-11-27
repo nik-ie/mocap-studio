@@ -22,7 +22,8 @@ Live preview of the Raspberry Pi 4 camera in the browser, with MediaPipe running
   counts and best score, people and hands (with gesture and sign per hand), the signs showing now
   and every sign seen this session with how often, a **MOVING / still** flag from the optical
   flow (on when over 1% of the field moves faster than 0.05 frame widths/s, with the share moving,
-  peak speed and main direction; needs *Motion* on), and whether the cube in the grab view is held.
+  peak speed and main direction; needs *Motion* on), which object in the grab view is held, and the window view's
+  head tracking and distance.
 - **3D view** (below the video) – one articulated humanoid per tracked person, built from
   MediaPipe's metric 3D *world* landmarks, with 21-joint hand models attached at the wrists (hands
   with no body nearby float on their own, enlarged). People keep their colour while tracked, are
@@ -32,12 +33,18 @@ Live preview of the Raspberry Pi 4 camera in the browser, with MediaPipe running
   **Download/Load** save and restore it as JSON. Needs *Pose* (bodies) and *Gestures* or *Sign*
   (hands) switched on. Rendered with [three.js](https://threejs.org) r170 (MIT), vendored in
   `static/vendor` so the page works offline.
-- **Grab** (below the 3D view) – pinch thumb and index together to pick up a cube in a second
-  3D scene; while pinched it follows your hand's movement (×3) and twist since the pinch began,
-  and stays put when you let go. A pinch is thumb tip to index tip under 0.3 palm lengths (released
-  above 0.45), measured on the hand's world landmarks so it works at any distance; a white dot
-  between the fingertips in the 3D view shows it. Hands attached to a body move in full 3D with
-  the arm; free-floating hands (no body detected) only move left/right and up/down. Works on
+- **Grab** (below the 3D view) – a walled box of six physics objects (cube, ball, marble, crate,
+  can, plank) you pick up and throw by hand. The point between your thumb and index tips steers a
+  cursor over the view, and the object a pinch would take glows faintly: **pinch** to grab the
+  object under the cursor, or failing that the one whose edge is nearest it (within 8% of the view
+  height), judged where the cursor was 0.15 s before the pinch closed. While held it follows the
+  cursor in a plane facing the camera, pushing other objects aside, and twists with your hand if
+  *Rotate with hand* is on. **Open** the pinch to let go: the object keeps the velocity it was
+  moving at (×1.3), so letting go mid-swing throws it. A pinch is thumb tip to index tip under 0.3
+  palm lengths (released above 0.45), measured on the hand's world landmarks so it works at any
+  distance; a white dot between the fingertips in the 3D view shows it. With a mouse, drag an
+  object to throw it; drag elsewhere to orbit. *Reset* puts everything back. Physics by
+  [cannon-es](https://github.com/pmndrs/cannon-es) 0.20 (MIT), vendored next to three.js. Works on
   recorded motion too.
 - **Build** (below the grab view) – a flat 16×16 voxel world edited by hand. Your index fingertip
   steers a cursor over the view (*Mirror* flips it left/right so it moves like your reflection) and
@@ -47,11 +54,29 @@ Live preview of the Raspberry Pi 4 camera in the browser, with MediaPipe running
   hand between actions. Fist and ✌️ use the Gestures model's label when it is on and a finger-curl
   test on the hand landmarks otherwise. With a mouse: click to place, right-click to break, drag
   to orbit. The world is kept in the browser's local storage; *Reset* restores the flat ground.
+- **Window** (below the build view) – head-coupled perspective: the screen acts as a window into a
+  box of objects behind it (and one in front). Your eyes come from the Pose landmarks; their
+  spacing in the image against an average 63 mm between pupils gives your distance, and the
+  camera's field of view turns the point between them into a head position in metres. The scene
+  is drawn with an off-axis projection from there through the canvas's physical rectangle on the
+  screen, so it shifts as you walk around like a real window. Only one person drives it at a
+  time: whoever it is following, else whoever is nearest. Pick the **Screen** (MacBook Pro 14" or
+  27" 16:9; guessed from the screen's shape) and **Camera** (Pi Camera 3 66°, Wide 102°, v2 62°,
+  or a ~65° webcam); for accuracy, sit at a measured distance and press **Calibrate**, which
+  fixes both the field of view and your own eye spacing. **⛶ Fullscreen** makes the window the
+  whole screen, which is far more convincing. On the MacBook Pro 14" screen setting, the box is the
+  keyboard deck carried on behind the screen: the floor is the deck's plane, the side walls stand
+  on its edges (31.26 cm apart, drawn as white lines that continue the real edges), and it tilts
+  with the lid, read live from the hinge sensor (`lid.py`, via `hidapi`; MacBook Pros from 2019
+  on) when the server runs on the Mac, otherwise assumed to be 110°. Assumes the camera
+  is centred on the screen's top edge, facing the same way as the screen; needs *Pose* on.
+
+Every view, the video included, has a **⛶ Fullscreen** button (Esc to leave).
 
 Every view has a **Mirror** checkbox, remembered per browser, so it moves like your reflection:
-the video (and its overlays, with text kept readable), the 3D view, the grab view (your hand's
-movement and twist are reflected onto the cube) and the build view (the cursor follows your
-fingertip left/right as in a mirror; on by default).
+the video (and its overlays, with text kept readable), the 3D view, the grab and build views (the
+cursor follows your hand left/right as in a mirror, and in grab your twist is reflected too; on by
+default).
 
 The video is a full-rate MJPEG stream from `rpicam-vid`; inference runs separately on half-res
 frames and its results are pushed to the browser over server-sent events and drawn on a canvas.

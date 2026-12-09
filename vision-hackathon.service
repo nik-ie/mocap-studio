@@ -1,11 +1,11 @@
 [Unit]
-Description=Pi camera live preview
+Description=Mocap Studio
 After=network-online.target
 
 [Service]
 User=twogirlsonepi
 WorkingDirectory=/home/twogirlsonepi/vision_hackathon
-ExecStart=/home/twogirlsonepi/.local/bin/uv run --no-sync camera-server
+ExecStart=/home/twogirlsonepi/.local/bin/uv run --no-sync mocap-studio
 Restart=on-failure
 
 [Install]

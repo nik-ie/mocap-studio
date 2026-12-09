@@ -1,22 +1,26 @@
 [project]
 name = "vision-hackathon"
 version = "0.1.0"
-description = "Live Raspberry Pi camera preview served over HTTP"
+description = "Mocap Studio: markerless motion capture from a camera or video, exported to BVH and C3D"
 readme = "README.md"
 requires-python = "==3.12.*"
 dependencies = [
     "flask>=3.0",
-    # Reads the MacBook lid angle for the window view.
-    "hidapi; sys_platform == 'darwin'",
     # mediapipe >= 1.0 wheels need ARMv8 crypto extensions, which the Pi 4 lacks.
     "mediapipe==0.10.18",
-    "onnxruntime>=1.32.0",
     "opencv-contrib-python",
 ]
 
 [project.scripts]
+mocap-studio = "vision_hackathon.server:main"
 camera-server = "vision_hackathon.server:main"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+    "c3d>=0.6.0",
+    "pytest>=9.2.0",
+]

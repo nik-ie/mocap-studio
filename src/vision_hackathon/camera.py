@@ -11,7 +11,7 @@ import shutil
 import subprocess
 import time
 from pathlib import Path
-from threading import Condition, Thread
+from threading import Condition, Lock, Thread
 
 import cv2
 import numpy as np
@@ -145,3 +145,68 @@ class OpenCVCamera(Camera):
                 self.buffer.write(jpeg.tobytes())
             time.sleep(delay)
         self.capture.release()
+
+
+class CameraManager:
+    """The active camera, which can be switched at runtime, or none at all.
+
+    The app keeps working without a camera (e.g. to import videos), so a camera that fails to
+    open is reported in `error` rather than raised at startup.
+    """
+
+    def __init__(self, width=1280, height=720, fps=30):
+        self.width, self.height, self.fps = width, height, fps
+        self.camera: Camera | None = None
+        self.source: str | None = None
+        self.error: str | None = None
+        self.lock = Lock()
+
+    def open(self, source: str | None):
+        """Switch to `source` ("auto", a webcam index, a video file or URL, or "none")."""
+        with self.lock:
+            if self.camera:
+                self.camera.stop()
+                self.camera = None
+            self.source, self.error = source, None
+            if source in ("none", ""):
+                return
+            try:
+                cam = open_camera(None if source in (None, "auto") else source,
+                                  self.width, self.height, self.fps)
+                cam.start()
+                self.camera = cam
+            except Exception as exc:  # noqa: BLE001 - shown to the user
+                log.warning("Camera %r unavailable: %s", source, exc)
+                self.error = str(exc)
+
+    def stop(self):
+        with self.lock:
+            if self.camera:
+                self.camera.stop()
+
+    @property
+    def on_pi(self) -> bool:
+        return type(self.camera) is Camera
+
+    def info(self) -> dict:
+        cam = self.camera
+        return {"source": self.source, "ok": cam is not None, "error": self.error,
+                "width": cam.width if cam else None, "height": cam.height if cam else None}
+
+    def wait_frame(self, timeout=1.0):
+        cam = self.camera
+        if cam is None:
+            time.sleep(timeout)
+            return None
+        return cam.buffer.wait_frame(timeout)
+
+    def capture_rgb(self):
+        cam = self.camera
+        if cam is None:
+            time.sleep(0.2)
+            return None
+        jpeg = cam.buffer.wait_frame(1.0)
+        if jpeg is None:
+            return None
+        bgr = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_REDUCED_COLOR_2)
+        return None if bgr is None else cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)

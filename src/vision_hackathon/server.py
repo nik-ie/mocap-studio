@@ -1,63 +1,245 @@
-"""Flask app serving an MJPEG live preview of the Pi camera with MediaPipe overlays."""
+"""Mocap Studio server: live capture, video import, the take library and exports, over HTTP.
+
+The user interface is a single-page app (frontend/, built into frontend/build) that talks to
+the JSON API under /api, a server-sent event stream for live tracking and status, and an MJPEG
+stream of the camera.
+"""
+
+from __future__ import annotations
 
 import argparse
 import atexit
 import json
 import logging
+import re
+import time
 from pathlib import Path
 
-from flask import Flask, Response, jsonify, render_template, request
+from flask import Flask, Response, abort, jsonify, request, send_file, send_from_directory
 
-from vision_hackathon.camera import Camera, open_camera
-from vision_hackathon.lid import LidSensor
-from vision_hackathon.vision import Vision
+from vision_hackathon import mocap
+from vision_hackathon.camera import CameraManager
+from vision_hackathon.importer import Importer
+from vision_hackathon.library import Library
+from vision_hackathon.live import LiveTracker
+from vision_hackathon.mocap.landmarks import HAND_EDGES, POSE_EDGES
+from vision_hackathon.mocap.take import arrays_from_document
+from vision_hackathon.settings import Settings
+
+log = logging.getLogger(__name__)
+REPO = Path(__file__).resolve().parents[2]
 
 
-def create_app(camera: Camera, vision: Vision, lid: LidSensor) -> Flask:
-    app = Flask(__name__)
+class ApiError(Exception):
+    def __init__(self, message, status=400):
+        super().__init__(message)
+        self.status = status
 
-    @app.route("/")
-    def index():
-        return render_template(
-            "index.html", rotate=vision.rotate, width=camera.width, height=camera.height
-        )
 
-    @app.route("/stream.mjpg")
+def create_app(cameras: CameraManager, settings: Settings, tracker: LiveTracker,
+               library: Library, importer: Importer, web_dir: Path) -> Flask:
+    app = Flask(__name__, static_folder=None)
+    app.config["MAX_CONTENT_LENGTH"] = 4 * 1024 ** 3  # video uploads
+
+    @app.errorhandler(ApiError)
+    def api_error(err):
+        return jsonify(error=str(err)), err.status
+
+    @app.errorhandler(KeyError)
+    def not_found(err):
+        return jsonify(error=f"not found: {err}"), 404
+
+    def status() -> dict:
+        return {
+            "settings": settings.snapshot(),
+            "camera": cameras.info(),
+            "tracker": {"status": tracker.status, "fps": round(tracker.fps, 1)},
+            "recording": tracker.recording_state(),
+            "jobs": importer.list(),
+            "takes_version": len(library.metas),
+        }
+
+    # -- live ------------------------------------------------------------------------------
+
+    @app.get("/api/status")
+    def get_status():
+        return jsonify(status() | {"edges": {"pose": POSE_EDGES, "hand": HAND_EDGES}})
+
+    @app.get("/api/events")
+    def events():
+        """SSE: `frame` events with each tracked frame; `status` events when anything changes
+        (and twice a second while recording, for the timer)."""
+        def generate():
+            seq, last_status, last_sent = 0, None, 0.0
+            while True:
+                seq, frame = tracker.wait(seq, timeout=0.5)
+                yield f"event: frame\ndata: {json.dumps(frame, separators=(',', ':'))}\n\n"
+                now = time.monotonic()
+                st = status()
+                key = json.dumps(st, sort_keys=True)
+                if key != last_status and (now - last_sent > 0.25 or last_status is None
+                                           or st["recording"] is None):
+                    last_status, last_sent = key, now
+                    yield f"event: status\ndata: {key}\n\n"
+
+        return Response(generate(), mimetype="text/event-stream",
+                        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+    @app.get("/stream.mjpg")
     def stream():
         def generate():
-            for frame in camera.frames():
-                yield (
-                    b"--frame\r\nContent-Type: image/jpeg\r\n"
-                    b"Content-Length: " + str(len(frame)).encode() + b"\r\n\r\n"
-                    + frame + b"\r\n"
-                )
+            while True:
+                frame = cameras.wait_frame()
+                if frame is not None:
+                    yield (b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: "
+                           + str(len(frame)).encode() + b"\r\n\r\n" + frame + b"\r\n")
 
         return Response(generate(), mimetype="multipart/x-mixed-replace; boundary=frame")
 
-    @app.route("/snapshot.jpg")
+    @app.get("/snapshot.jpg")
     def snapshot():
-        return Response(camera.buffer.wait_frame(), mimetype="image/jpeg")
+        frame = cameras.wait_frame()
+        if frame is None:
+            abort(404)
+        return Response(frame, mimetype="image/jpeg")
 
-    @app.route("/events")
-    def events():
-        def generate():
-            while True:
-                results = vision.wait_results()
-                shared = {"rotate": vision.rotate, "lid": lid.angle}
-                yield f"data: {json.dumps(results | shared)}\n\n"
+    @app.route("/api/settings", methods=["GET", "PATCH"])
+    def settings_route():
+        if request.method == "PATCH":
+            try:
+                changed = settings.update(request.get_json(force=True) or {})
+            except (KeyError, ValueError, TypeError) as exc:
+                raise ApiError(f"invalid setting: {exc}")
+            if "camera" in changed:
+                cameras.open(changed["camera"])
+        return jsonify(settings.snapshot())
 
-        return Response(generate(), mimetype="text/event-stream")
+    @app.post("/api/record/start")
+    def record_start():
+        if not tracker.start_recording():
+            raise ApiError("already recording", 409)
+        return jsonify(tracker.recording_state())
 
-    @app.route("/api/modes", methods=["GET", "POST"])
-    def modes():
+    @app.post("/api/record/stop")
+    def record_stop():
+        result = tracker.stop_recording()
+        if result is None:
+            raise ApiError("not recording", 409)
+        frames, meta = result
+        if request.args.get("discard") or not frames:
+            return jsonify(take=None, discarded=True)
+        return jsonify(take=library.add(frames, meta))
+
+    # -- library ---------------------------------------------------------------------------
+
+    @app.get("/api/takes")
+    def takes():
+        return jsonify(library.list())
+
+    @app.post("/api/takes")
+    def upload_take():
+        file = request.files.get("file")
+        if not file:
+            raise ApiError("no file")
+        try:
+            doc = json.load(file.stream)
+            return jsonify(library.add_document(doc)), 201
+        except (ValueError, KeyError, TypeError) as exc:
+            raise ApiError(f"Couldn't load {file.filename}: {exc}")
+
+    @app.route("/api/takes/<take_id>", methods=["GET", "PATCH", "DELETE"])
+    def take(take_id):
+        if request.method == "PATCH":
+            try:
+                return jsonify(library.rename(take_id, (request.get_json() or {}).get("name", "")))
+            except ValueError as exc:
+                raise ApiError(str(exc))
+        if request.method == "DELETE":
+            library.delete(take_id)
+            return "", 204
+        return jsonify(library.meta(take_id))
+
+    @app.get("/api/takes/<take_id>/raw")
+    def take_raw(take_id):
+        return jsonify(library.document(take_id))
+
+    def export_options(take_id) -> tuple[dict, dict]:
+        doc = library.document(take_id)
+        opts = {k: request.args.get(k) for k in
+                ("fps", "smoothing", "root_smoothing", "root_mode", "fov", "max_gap", "units")}
+        # The camera's field of view is a property of the take unless overridden.
+        if opts["fov"] is None:
+            opts["fov"] = doc.get("source", {}).get("fov")
+        return doc, {k: v for k, v in opts.items() if v is not None}
+
+    @app.get("/api/takes/<take_id>/preview")
+    def take_preview(take_id):
+        doc, opts = export_options(take_id)
+        try:
+            return jsonify(mocap.preview(arrays_from_document(doc), opts))
+        except ValueError as exc:
+            raise ApiError(str(exc), 422)
+
+    @app.get("/api/takes/<take_id>/export.<fmt>")
+    def take_export(take_id, fmt):
+        if fmt not in mocap.FORMATS:
+            raise ApiError(f"unknown format {fmt}", 404)
+        doc, opts = export_options(take_id)
+        try:
+            data = mocap.export(arrays_from_document(doc), doc, fmt, opts)
+        except ValueError as exc:
+            raise ApiError(str(exc), 422)
+        mimetype, ext = mocap.FORMATS[fmt]
+        name = re.sub(r"[^\w\- ]+", "", doc["name"]).strip().replace(" ", "_") or "take"
+        return Response(data, mimetype=mimetype, headers={
+            "Content-Disposition": f'attachment; filename="{name}.{ext}"'})
+
+    @app.get("/api/takes/<take_id>/video")
+    def take_video(take_id):
+        path = library.video(take_id)
+        if path is None:
+            abort(404)
+        return send_file(path, conditional=True)
+
+    # -- import ----------------------------------------------------------------------------
+
+    @app.route("/api/imports", methods=["GET", "POST"])
+    def imports():
         if request.method == "POST":
-            for name, value in request.get_json().items():
-                if name == "rotate":
-                    if value in (0, 90, 180, 270):
-                        vision.rotate = value
-                elif name in vision.enabled:
-                    vision.enabled[name] = bool(value)
-        return jsonify(vision.enabled | {"rotate": vision.rotate})
+            file = request.files.get("file")
+            if not file or not file.filename:
+                raise ApiError("no video file")
+            try:
+                options = json.loads(request.form.get("options", "{}"))
+                job = importer.submit(file, file.filename, options)
+            except ValueError as exc:
+                raise ApiError(str(exc))
+            return jsonify(job.public()), 201
+        return jsonify(importer.list())
+
+    @app.delete("/api/imports/<job_id>")
+    def cancel_import(job_id):
+        job = importer.jobs[job_id]
+        if job.state in ("queued", "running"):
+            importer.cancel(job_id)
+        else:
+            importer.dismiss(job_id)
+        return "", 204
+
+    # -- the app ---------------------------------------------------------------------------
+
+    @app.get("/")
+    @app.get("/<path:path>")
+    def web(path="index.html"):
+        if path.startswith("api/"):
+            abort(404)
+        if (web_dir / path).is_file():
+            return send_from_directory(web_dir, path)
+        if (web_dir / "index.html").is_file():
+            return send_from_directory(web_dir, "index.html")  # client-side routes
+        return Response("The interface isn't built yet: run `npm install && npm run build` in "
+                        "frontend/, or `npm run dev` there for development.", 503,
+                        mimetype="text/plain")
 
     return app
 
@@ -70,33 +252,30 @@ def main():
     parser.add_argument("--height", type=int, default=720)
     parser.add_argument("--fps", type=int, default=30)
     parser.add_argument("--camera", default=None,
-                        help="OpenCV camera index, video file or stream URL "
-                             "(default: rpicam-vid on a Pi, else webcam 0)")
+                        help="OpenCV camera index, video file or stream URL, or 'none' "
+                             "(default: the saved setting; at first rpicam-vid on a Pi, else "
+                             "webcam 0)")
     parser.add_argument("--rotate", type=int, default=None, choices=[0, 90, 180, 270],
-                        help="clockwise rotation to apply to the camera image "
-                             "(default: 90 for the Pi camera, which is mounted sideways, else 0)")
-    parser.add_argument("--models-dir", type=Path, default=Path("models"))
-    parser.add_argument("--max-people", type=int, default=None,
-                        help="people to track; cost scales (default: 2 on a Pi, else 4)")
-    parser.add_argument("--max-hands", type=int, default=None,
-                        help="hands to track; cost scales (default: 2 on a Pi, else 4)")
+                        help="clockwise rotation of the camera image (saved as a setting)")
+    parser.add_argument("--data-dir", type=Path, default=REPO / "data",
+                        help="where takes and settings are kept")
+    parser.add_argument("--models-dir", type=Path, default=REPO / "models")
+    parser.add_argument("--web-dir", type=Path, default=REPO / "frontend" / "build")
     args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO)
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
-    camera = open_camera(args.camera, args.width, args.height, args.fps)
-    on_pi = type(camera) is Camera
-    if args.rotate is None:
-        args.rotate = 90 if on_pi else 0
-    if args.max_people is None:
-        args.max_people = 2 if on_pi else 4
-    if args.max_hands is None:
-        args.max_hands = 2 if on_pi else 4
-    vision = Vision(camera, args.models_dir, args.rotate, args.max_people, args.max_hands)
-    camera.start()
-    atexit.register(camera.stop)
-    vision.start()
+    settings = Settings(args.data_dir / "settings.json",
+                        {"camera": args.camera, "rotate": args.rotate})
+    cameras = CameraManager(args.width, args.height, args.fps)
+    cameras.open(settings["camera"])
+    atexit.register(cameras.stop)
+    tracker = LiveTracker(cameras, settings, args.models_dir)
+    tracker.start()
+    library = Library(args.data_dir / "takes")
+    importer = Importer(library, tracker, args.models_dir, args.data_dir / "uploads")
 
-    app = create_app(camera, vision, LidSensor())
+    app = create_app(cameras, settings, tracker, library, importer, args.web_dir)
+    log.info("Mocap Studio on http://localhost:%d", args.port)
     app.run(host=args.host, port=args.port, threaded=True)
 
 

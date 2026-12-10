@@ -1,0 +1,8 @@
+# Runs the app locally on http://localhost:8080 (`docker compose up --build`), and is what
+# devpush deploys (`devpush mocap`): it builds this image and serves the one service with ports
+# over HTTPS, which browsers need before they'll share a camera.
+services:
+  web:
+    build: .
+    ports:
+      - "8080:8080"

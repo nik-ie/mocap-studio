@@ -1,8 +1,12 @@
 # Mocap Studio
 
-Markerless motion capture from a webcam (or the Raspberry Pi camera), or from your own videos,
-exported to standard formats. Built on MediaPipe's body (33 points) and hand (21 points each)
-landmark models.
+Markerless motion capture from your webcam or your own videos, exported to standard formats.
+Built on MediaPipe's body (33 points) and hand (21 points each) landmark models.
+
+Everything runs in the browser: the camera, tracking (MediaPipe's WebAssembly runtime, on the
+GPU where WebGL allows), solving the skeleton, and exporting. Takes and their videos are kept in
+the browser's storage (IndexedDB) on that device. Nothing is uploaded, so the host only serves
+static files.
 
 - **Capture** — live tracking with the camera feed and a 3D view side by side; record takes with
   a countdown and optional auto-stop.
@@ -27,34 +31,43 @@ landmark models.
 
 ## Running it
 
-Needs [uv](https://docs.astral.sh/uv/) and Node.js 20+.
+Needs Node.js 20+ and [pnpm](https://pnpm.io).
 
 ```sh
-uv sync
-(cd frontend && npm install && npm run build)
-uv run mocap-studio          # http://localhost:8000
+pnpm install
+pnpm dev               # http://localhost:5173, with hot reload
 ```
 
-Models download to `models/` on first use; takes, uploads and settings live in `data/`.
-
-On macOS the first run needs camera permission for your terminal (System Settings › Privacy &
-Security › Camera, then restart the terminal). Without a camera the app still runs for importing
-and exporting.
-
-Options: `--camera` (webcam index, video file or stream URL, or `none`; also changeable in
-Settings), `--rotate`, `--port`, `--width`/`--height`/`--fps`, `--data-dir`, `--models-dir`.
-
-### Developing the interface
+`pnpm dev` and `pnpm build` first run `scripts/fetch-mediapipe.mjs`, which copies MediaPipe's
+WebAssembly into `static/mediapipe/wasm` and downloads the landmark models (about 50 MB) into
+`static/mediapipe/models`, once. The app serves them itself rather than loading them from a CDN.
 
 ```sh
-uv run mocap-studio                 # API on :8000
-cd frontend && npm run dev          # UI with hot reload on :5173, proxying the API
-npm run check                       # type-check
+pnpm check             # type-check
+pnpm test              # mocap solver and exporters (Vitest)
+pnpm build             # static site in build/
 ```
 
+Browsers only share a camera with a secure page: `localhost`, or HTTPS anywhere else.
+
+### Hosting
+
+`Dockerfile` builds the site and serves it with nginx on port 8080; `compose.yaml` runs it:
+
 ```sh
-uv run pytest                       # mocap solver and exporters
+docker compose up --build    # http://localhost:8080
 ```
+
+To deploy with devpush (the home lab's deploy tool), which builds the compose file, ships the
+image and serves the service with `ports` over HTTPS at `https://<app>.<dev domain>`:
+
+```sh
+devpush mocap            # private: sign-in required off the LAN
+devpush mocap --open     # anyone with the link
+```
+
+Takes live in each visitor's own browser, so redeploying (or devpush expiring the app after 14
+days) loses nothing; export takes to keep copies elsewhere.
 
 ## Controller
 
@@ -81,31 +94,18 @@ play/pause.
 ## Layout
 
 ```
-src/vision_hackathon/
-  server.py      Flask app: JSON API, live event stream, MJPEG camera stream, serves the UI
-  camera.py      rpicam-vid on a Pi, OpenCV elsewhere; switchable at runtime
-  tracking.py    pose + hand landmarkers on one frame; matches hands to the body's wrists
-  live.py        live tracking loop and recording
-  importer.py    staged uploads, video import and re-track jobs
-  media.py       video stills, a pose check on one frame, and which-way-up detection
-  library.py     takes on disk (data/takes/<id>/take.json + video)
-  settings.py    capture settings shared by every open page
-  mocap/         take format, clean-up, skeleton solver, BVH and C3D writers
-frontend/        SvelteKit single-page app (Svelte 5, TypeScript, three.js)
-  src/lib/api.ts, types.ts      typed API client
-  src/lib/stores/               live connection, recorder, library, preferences, theme, toasts
-  src/lib/gamepad/              Gamepad API input, spatial focus navigation, button glyphs
-  src/lib/three/                3D stage and skeleton figures
-  src/lib/components/           ui/ kit, shell/, capture/, import/, library/, controls/
-  src/routes/                   Capture, Import, Library (+ take page), Settings
+src/lib/mocap/       take format, clean-up, skeleton solver, BVH and C3D writers (+ tests);
+                     worker.ts runs previews and exports off the main thread
+src/lib/tracking/    MediaPipe pose + hand landmarkers; hands matched to the body's wrists;
+                     which-way-up detection for videos
+src/lib/media/       opening videos, seeking frame by frame, drawing rotated frames
+src/lib/storage/     IndexedDB: take summaries, frames and videos
+src/lib/stores/      live camera + tracking + recording, recorder, importer, library,
+                     preferences, theme, toasts
+src/lib/gamepad/     Gamepad API input, spatial focus navigation, button glyphs
+src/lib/three/       3D stage and skeleton figures
+src/lib/components/  ui/ kit, shell/, capture/, import/, library/, controls/
+src/routes/          Capture, Import, Library (+ take page), Settings
+scripts/             fetch-mediapipe.mjs
+Dockerfile, compose.yaml, nginx.conf   hosting
 ```
-
-## Raspberry Pi
-
-Still supported: on a Pi 4 the camera is read from `rpicam-vid`, and the *Lite* body model keeps
-tracking real-time. mediapipe is pinned to 0.10.18 because newer aarch64 wheels need CPU
-features the Pi 4 lacks, and that release only ships Python ≤ 3.12 wheels. The Pi camera is often
-mounted sideways: set *Camera rotation* in the app.
-
-Build the interface on your laptop and deploy with `./deploy.sh` (pushes the branch and copies
-`frontend/build` over). Run on boot with `vision-hackathon.service`.

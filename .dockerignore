@@ -1,0 +1,9 @@
+node_modules
+build
+.svelte-kit
+static/mediapipe
+data
+models
+.venv
+.git
+docs

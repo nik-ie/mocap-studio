@@ -1,8 +1,9 @@
-.venv/
-__pycache__/
-*.pyc
-models/
+node_modules/
+build/
+.svelte-kit/
+# MediaPipe's WebAssembly and models, copied and downloaded by scripts/fetch-mediapipe.mjs
+static/mediapipe/
+# Left over from the Python version
 data/
-frontend/node_modules/
-frontend/build/
-frontend/.svelte-kit/
+models/
+.venv/

@@ -59,11 +59,11 @@
   .views.split { grid-template-columns: 1fr 1fr; }
   .view {
     position: relative; min-width: 0; min-height: 0; border-radius: var(--radius); overflow: hidden;
-    border: 1px solid var(--line); background: #050608;
+    border: 1px solid var(--line); background: var(--viewport);
   }
   .tag {
     position: absolute; left: 10px; top: 10px; padding: 3px 9px; border-radius: 99px; font-size: 11.5px;
-    background: rgba(10, 12, 15, 0.7); color: var(--text-2); pointer-events: none; backdrop-filter: blur(4px);
+    background: var(--glass); color: var(--text-2); pointer-events: none; backdrop-filter: blur(4px);
   }
   .inspector { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 2px; }
   @media (max-width: 1100px) {

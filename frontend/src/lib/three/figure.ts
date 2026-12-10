@@ -3,10 +3,16 @@
 // right-side orange and the centre line light grey, the usual mocap convention for telling
 // sides apart at a glance.
 import * as THREE from "three";
+import { theme, type ThemeName } from "$lib/stores/theme.svelte";
 
 export type Side = "left" | "right" | "centre";
 
-export const SIDE_COLORS: Record<Side, number> = { left: 0x35c9e8, right: 0xff9a3c, centre: 0xd9dee7 };
+// Deeper colours on the light stage, so the figure keeps its contrast; the centre line flips
+// from light grey to slate.
+export const SIDE_COLORS: Record<ThemeName, Record<Side, number>> = {
+  dark: { left: 0x35c9e8, right: 0xff9a3c, centre: 0xd9dee7 },
+  light: { left: 0x0a9ec4, right: 0xf07a10, centre: 0x4b5563 },
+};
 
 export interface Bone {
   a: number;
@@ -26,6 +32,7 @@ export class Figure {
   private boneList: Bone[];
   private jointRadius: number[];
   private material: THREE.MeshStandardMaterial;
+  private unwatch: () => void;
 
   constructor(jointSides: Side[], bones: Bone[], jointRadius: number[] | number = 0.022) {
     this.jointCount = jointSides.length;
@@ -41,8 +48,12 @@ export class Figure {
       this.group.add(mesh);
     }
     const color = new THREE.Color();
-    jointSides.forEach((s, i) => this.joints.setColorAt(i, color.setHex(SIDE_COLORS[s])));
-    bones.forEach((b, i) => this.bones.setColorAt(i, color.setHex(SIDE_COLORS[b.side])));
+    this.unwatch = theme.watch(name => {
+      const colors = SIDE_COLORS[name];
+      jointSides.forEach((s, i) => this.joints.setColorAt(i, color.setHex(colors[s])));
+      bones.forEach((b, i) => this.bones.setColorAt(i, color.setHex(colors[b.side])));
+      for (const mesh of [this.joints, this.bones]) if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    });
   }
 
   set opacity(v: number) {
@@ -79,6 +90,7 @@ export class Figure {
   }
 
   dispose() {
+    this.unwatch();
     this.group.removeFromParent();
     this.joints.geometry.dispose();
     this.bones.geometry.dispose();

@@ -45,7 +45,7 @@
 
 <style>
   .backdrop {
-    position: fixed; inset: 0; z-index: 50; background: rgba(5, 6, 8, 0.6); backdrop-filter: blur(3px);
+    position: fixed; inset: 0; z-index: 50; background: var(--scrim); backdrop-filter: blur(3px);
     display: grid; place-items: center; animation: fade 0.15s var(--ease);
   }
   .dialog {

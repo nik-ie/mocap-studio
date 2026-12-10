@@ -6,8 +6,12 @@ landmark models.
 
 - **Capture** — live tracking with the camera feed and a 3D view side by side; record takes with
   a countdown and optional auto-stop.
-- **Import** — drop in an MP4/MOV/WebM and the whole video is tracked offline, frame by frame,
-  with the most accurate model. The video is kept with the take for side-by-side review.
+- **Import** — drop in an MP4/MOV/WebM and check it before anything is tracked: scrub to any
+  moment, see whether the performer is found, and pick which way up it goes from the four
+  orientations (the app works this out itself and pre-selects it). The whole video is then
+  tracked offline, frame by frame, with the most accurate model. The video is kept with the
+  take, for side-by-side review and for tracking again later (with another rotation, model or
+  finger setting) without importing it again.
 - **Library** — play takes back exactly as they'll export, tune clean-up (frame rate, smoothing,
   root motion), and export:
   - **BVH**: a humanoid skeleton animation (Mixamo bone names) for Blender, Maya,
@@ -17,6 +21,7 @@ landmark models.
 
   See [docs/export-formats.md](docs/export-formats.md) for why these formats, how the skeleton is
   solved, and how to open the files in Blender and elsewhere.
+- **Light and dark themes** — follow the system, or pick one in Settings or quick settings.
 - **Controller support** — drive everything from an Xbox or PlayStation controller while
   standing in the capture space.
 
@@ -59,7 +64,7 @@ controller after a press). Hints along the bottom show the buttons as printed on
 | Xbox | PlayStation | Action |
 |---|---|---|
 | Menu | Options | Start / stop recording (with countdown) |
-| View | Share | Quick settings: countdown, auto-stop, model, fingers, rotation, layout, mirror |
+| View | Share | Quick settings: countdown, auto-stop, model, fingers, rotation, layout, mirror, theme |
 | D-pad / left stick | D-pad / left stick | Move focus; left/right change the focused setting |
 | A | ✕ | Select / toggle |
 | B | ○ | Back / close |
@@ -81,13 +86,14 @@ src/vision_hackathon/
   camera.py      rpicam-vid on a Pi, OpenCV elsewhere; switchable at runtime
   tracking.py    pose + hand landmarkers on one frame; matches hands to the body's wrists
   live.py        live tracking loop and recording
-  importer.py    offline video import jobs
+  importer.py    staged uploads, video import and re-track jobs
+  media.py       video stills, a pose check on one frame, and which-way-up detection
   library.py     takes on disk (data/takes/<id>/take.json + video)
   settings.py    capture settings shared by every open page
   mocap/         take format, clean-up, skeleton solver, BVH and C3D writers
 frontend/        SvelteKit single-page app (Svelte 5, TypeScript, three.js)
   src/lib/api.ts, types.ts      typed API client
-  src/lib/stores/               live connection, recorder, library, preferences, toasts
+  src/lib/stores/               live connection, recorder, library, preferences, theme, toasts
   src/lib/gamepad/              Gamepad API input, spatial focus navigation, button glyphs
   src/lib/three/                3D stage and skeleton figures
   src/lib/components/           ui/ kit, shell/, capture/, import/, library/, controls/

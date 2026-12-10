@@ -1,6 +1,6 @@
 // Typed client for the server's JSON API.
-import type { CleanupOptions, ExportFormat, ImportJob, ImportOptions, Preview, Settings, Status,
-  TakeMeta, Units } from "./types";
+import type { CleanupOptions, ExportFormat, ImportJob, ImportOptions, Preview, Rotation,
+  RotationSuggestion, Settings, StagedUpload, Status, StillLook, TakeMeta, Units, VideoRef } from "./types";
 
 export class ApiError extends Error {}
 
@@ -55,14 +55,28 @@ export const api = {
 
   imports: () => request<ImportJob[]>("GET", "/api/imports"),
   cancelImport: (id: string) => request<void>("DELETE", `/api/imports/${id}`),
-  /** Upload a video for import, reporting upload progress (0..1). */
-  startImport(file: File, options: ImportOptions, onProgress?: (p: number) => void): Promise<ImportJob> {
+  startImport: (upload: string, options: ImportOptions) =>
+    request<ImportJob>("POST", "/api/imports", { upload, options }),
+  retrack: (takeId: string, options: Partial<ImportOptions>) =>
+    request<ImportJob>("POST", `/api/takes/${takeId}/retrack`, options),
+
+  uploads: () => request<StagedUpload[]>("GET", "/api/uploads"),
+  discardUpload: (id: string) => request<void>("DELETE", `/api/uploads/${id}`),
+
+  /** A still of a video at `t` seconds, rotated as it would be tracked. */
+  stillUrl: (v: VideoRef, t: number, rotate: Rotation, width?: number) =>
+    `/api/${v.kind}/${v.id}/frame.jpg?${query({ t: t.toFixed(2), rotate, w: width })}`,
+  look: (v: VideoRef, t: number, rotate: Rotation) =>
+    request<StillLook>("GET", `/api/${v.kind}/${v.id}/look?${query({ t: t.toFixed(2), rotate })}`),
+  orientation: (v: VideoRef) => request<RotationSuggestion>("GET", `/api/${v.kind}/${v.id}/orientation`),
+
+  /** Upload a video to check before importing, reporting upload progress (0..1). */
+  stageUpload(file: File, onProgress?: (p: number) => void): Promise<StagedUpload> {
     return new Promise((resolve, reject) => {
       const form = new FormData();
       form.append("file", file);
-      form.append("options", JSON.stringify(options));
       const xhr = new XMLHttpRequest();
-      xhr.open("POST", "/api/imports");
+      xhr.open("POST", "/api/uploads");
       xhr.upload.onprogress = e => e.lengthComputable && onProgress?.(e.loaded / e.total);
       xhr.onload = () => {
         let data: any = null;

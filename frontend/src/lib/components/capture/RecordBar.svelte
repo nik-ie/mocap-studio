@@ -59,7 +59,7 @@
   }
   .rec:hover:not(:disabled) { border-color: var(--rec); transform: scale(1.04); }
   .rec:disabled { opacity: 0.4; cursor: default; }
-  .rec.live { background: var(--rec); border-color: #ff8a95; color: white; animation: glow 1.6s ease-in-out infinite; }
+  .rec.live { background: var(--rec); border-color: var(--rec-hover); color: white; animation: glow 1.6s ease-in-out infinite; }
   .rec.armed { border-color: var(--rec); animation: glow 1s ease-in-out infinite; }
   .disc { display: grid; place-items: center; }
   .state { display: flex; flex-direction: column; gap: 2px; min-width: 0; }

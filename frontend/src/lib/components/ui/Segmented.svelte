@@ -62,8 +62,8 @@
   .seg.disabled { opacity: 0.45; }
   .pill {
     position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n));
-    transform: translateX(calc(100% * var(--i))); background: var(--panel-2);
-    border: 1px solid var(--line-strong); border-radius: 5px; transition: transform 0.2s var(--ease);
+    transform: translateX(calc(100% * var(--i))); background: var(--pill);
+    border: 1px solid var(--line-strong); border-radius: 5px; box-shadow: var(--pill-shadow); transition: transform 0.2s var(--ease);
   }
   .pill.hidden { display: none; }
   button {

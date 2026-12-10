@@ -25,6 +25,72 @@
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent), 0 0 18px 4px rgba(53, 201, 232, 0.45);
+  /* Derived surfaces, so components never hard-code a colour that only suits one theme. */
+  --hover-bg: #232932;
+  --hover-line: #414a57;
+  --hover-soft: rgba(255, 255, 255, 0.03);
+  --accent-hover: #5ad6f0;
+  --accent-line: rgba(53, 201, 232, 0.4);
+  --danger-text: #ff8a95;
+  --rec-hover: #ff6170;
+  --rec-line: rgba(255, 71, 87, 0.45);
+  --scrim: rgba(5, 6, 8, 0.6);
+  --glass: rgba(18, 21, 26, 0.85);
+  --toast-bg: rgba(28, 33, 41, 0.96);
+  --viewport: #050608;     /* behind camera pictures, videos and 3D views */
+  --key-bg: #252b34;       /* controller button glyphs */
+  --key-line: #3a424e;
+  --key-shadow: #0a0c0f;
+  --key-pressed: #333b47;
+  --video-tag: #b28dff;
+  --pill: #1c2129;          /* the selected option of a segmented control */
+  --pill-shadow: none;
+  color-scheme: dark;
+}
+
+/* Light theme: same roles, daylight values. Accent and side colours are deepened so text and
+   thin lines in them stay readable on white. */
+:root[data-theme="light"] {
+  --bg: #eceff3;
+  --bg-raised: #f5f7f9;
+  --panel: #ffffff;
+  --panel-2: #f0f3f6;
+  --line: #dce1e8;
+  --line-strong: #c5ccd6;
+  --text: #121820;
+  --text-2: #475161;
+  --text-3: #7a8494;
+  --accent: #0a97bb;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(10, 151, 187, 0.12);
+  --left: #0a97bb;
+  --right: #e2700b;
+  --rec: #e3303e;
+  --rec-soft: rgba(227, 48, 62, 0.1);
+  --ok: #1c9a52;
+  --warn: #b7791f;
+  --shadow: 0 10px 30px rgba(22, 32, 48, 0.14);
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent), 0 0 18px 4px rgba(10, 151, 187, 0.35);
+  --hover-bg: #e8ecf1;
+  --hover-line: #b3bcc8;
+  --hover-soft: rgba(0, 0, 0, 0.03);
+  --accent-hover: #0b86a6;
+  --accent-line: rgba(10, 151, 187, 0.45);
+  --danger-text: #c92a37;
+  --rec-hover: #f04452;
+  --rec-line: rgba(227, 48, 62, 0.4);
+  --scrim: rgba(24, 30, 40, 0.32);
+  --glass: rgba(255, 255, 255, 0.88);
+  --toast-bg: rgba(255, 255, 255, 0.97);
+  --viewport: #dde2e8;
+  --key-bg: #ffffff;
+  --key-line: #c5ccd6;
+  --key-shadow: #b4bcc8;
+  --key-pressed: #edf0f4;
+  --video-tag: #7445d6;
+  --pill: #ffffff;
+  --pill-shadow: 0 1px 2px rgba(22, 32, 48, 0.12);
+  color-scheme: light;
 }
 
 * { box-sizing: border-box; }

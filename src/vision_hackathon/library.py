@@ -56,6 +56,7 @@ class Library:
         self.root = root
         root.mkdir(parents=True, exist_ok=True)
         self.lock = Lock()
+        self.version = 0  # bumped on every change, so clients know to refresh
         self.metas: dict[str, dict] = {}
         for folder in root.iterdir():
             try:
@@ -103,6 +104,22 @@ class Library:
             if video is not None:
                 shutil.move(str(video), folder / f"{VIDEO_NAME}{video.suffix.lower()}")
             self.metas[take_id] = _meta(doc, folder)
+            self.version += 1
+            return self.metas[take_id]
+
+    def replace_motion(self, take_id: str, frames: list[dict], source: dict) -> dict:
+        """Swap a take's tracked frames (and how they were tracked) for new ones, keeping its
+        id, name, date and video."""
+        with self.lock:
+            folder = self._folder(take_id)
+            old = json.loads((folder / "take.json").read_text())
+            doc = take_document(take_id, old["name"], old["created"],
+                                {**old.get("source", {}), **source}, frames)
+            tmp = folder / "take.json.part"
+            tmp.write_text(json.dumps(doc, separators=(",", ":")))
+            tmp.replace(folder / "take.json")
+            self.metas[take_id] = _meta(doc, folder)
+            self.version += 1
             return self.metas[take_id]
 
     def add_document(self, doc: dict, name: str | None = None) -> dict:
@@ -128,6 +145,7 @@ class Library:
             doc["name"] = name
             path.write_text(json.dumps(doc, separators=(",", ":")))
             self.metas[take_id]["name"] = name
+            self.version += 1
             return self.metas[take_id]
 
     def delete(self, take_id: str):
@@ -136,3 +154,4 @@ class Library:
                 raise KeyError(take_id)
             shutil.rmtree(self._folder(take_id))
             del self.metas[take_id]
+            self.version += 1

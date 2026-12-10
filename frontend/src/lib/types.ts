@@ -41,6 +41,7 @@ export interface ImportJob {
   id: string;
   file: string;
   options: ImportOptions;
+  kind: "import" | "retrack"; // retrack replaces take_id's motion
   state: JobState;
   progress: number;
   frames_done: number;
@@ -62,6 +63,35 @@ export interface ImportOptions {
   stride: number;
 }
 
+/** A video uploaded for import, waiting to be checked and imported. */
+export interface StagedUpload {
+  id: string;
+  file: string;
+  size: number;
+  info: { width: number; height: number; fps: number; frames: number; duration: number };
+  created: number;
+}
+
+/** Which way up a video should be, judged from a handful of its frames. */
+export interface RotationSuggestion {
+  rotate: Rotation | null; // null: couldn't tell
+  confident: boolean;
+  scores: Record<string, number>; // per rotation: how upright the performer stands, 0..1
+  found: Record<string, number>;  // per rotation: sampled frames with a body
+  samples: number;
+}
+
+/** One still of a video, as tracking would see it. */
+export interface StillLook {
+  pose: Vec3[] | null; // image landmarks
+  upright: number | null;
+  width: number;
+  height: number;
+}
+
+/** Where a video lives on the server: a staged upload or an imported take's kept video. */
+export type VideoRef = { kind: "uploads" | "takes"; id: string };
+
 export type TrackerStatus = "starting" | "loading" | "tracking" | "idle" | "no-camera" | "paused" | "error";
 
 export interface Status {
@@ -70,6 +100,7 @@ export interface Status {
   tracker: { status: TrackerStatus; fps: number };
   recording: { elapsed: number; frames: number } | null;
   jobs: ImportJob[];
+  uploads: StagedUpload[];
   takes_version: number;
 }
 
@@ -87,6 +118,9 @@ export interface TakeMeta {
     width?: number;
     height?: number;
     quality?: Quality;
+    rotate?: Rotation;
+    hands?: boolean;
+    stride?: number;
   };
   coverage: { body: number; left: number; right: number };
   video: string | null;

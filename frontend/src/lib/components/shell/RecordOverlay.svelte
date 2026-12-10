@@ -42,8 +42,9 @@
     font: 700 min(46vh, 40vw)/1 var(--font); color: white; font-variant-numeric: tabular-nums;
     text-shadow: 0 0 60px rgba(255, 71, 87, 0.6);
   }
-  p { font-size: clamp(22px, 4vh, 40px); font-weight: 600; }
-  small { display: flex; align-items: center; gap: 0.6rem; color: var(--text-2); font-size: clamp(14px, 2.2vh, 22px); }
+  /* The countdown always sits on a dark veil, whatever the theme. */
+  p { font-size: clamp(22px, 4vh, 40px); font-weight: 600; color: white; }
+  small { display: flex; align-items: center; gap: 0.6rem; color: rgba(255, 255, 255, 0.72); font-size: clamp(14px, 2.2vh, 22px); }
   .frame {
     position: fixed; inset: 0; z-index: 70; pointer-events: none;
     box-shadow: inset 0 0 0 4px var(--rec), inset 0 0 60px rgba(255, 71, 87, 0.35);

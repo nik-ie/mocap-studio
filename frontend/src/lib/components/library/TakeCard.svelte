@@ -35,7 +35,7 @@
   .card:hover { border-color: var(--line-strong); background: var(--panel-2); transform: translateY(-1px); }
   .top { display: flex; justify-content: space-between; align-items: center; }
   .kind { display: inline-flex; gap: 0.3rem; align-items: center; font-size: 11.5px; font-weight: 600; color: var(--accent); text-transform: uppercase; letter-spacing: 0.06em; }
-  .kind.video { color: #b28dff; }
+  .kind.video { color: var(--video-tag); }
   .dur { font-size: 13px; color: var(--text-2); }
   .name { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .when { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

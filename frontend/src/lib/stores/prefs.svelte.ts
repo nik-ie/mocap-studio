@@ -1,10 +1,12 @@
 // Per-browser preferences, kept in localStorage. Settings that affect tracking itself live on
 // the server (see live.update); these only change how this page looks and behaves.
 import type { CleanupOptions, Units } from "$lib/types";
+import type { ThemeChoice } from "./theme.svelte";
 
 export type Layout = "split" | "camera" | "3d";
 
 export interface Prefs {
+  theme: ThemeChoice;       // light, dark, or follow the system
   layout: Layout;
   mirror: boolean;          // show the camera and 3D view like a mirror
   overlay: boolean;         // draw the tracked skeleton over the camera
@@ -18,6 +20,7 @@ export interface Prefs {
 }
 
 const DEFAULTS: Prefs = {
+  theme: "system",
   layout: "split",
   mirror: true,
   overlay: true,

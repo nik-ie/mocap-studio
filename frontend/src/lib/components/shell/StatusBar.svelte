@@ -64,7 +64,7 @@
   .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); }
   .good .dot { background: var(--ok); }
   .good :global(svg) { color: var(--ok); }
-  .bad { color: #ff8a95; border-color: rgba(255, 71, 87, 0.35); }
+  .bad { color: var(--danger-text); border-color: var(--rec-line); }
   .bad .dot { background: var(--rec); }
   .rec { background: var(--rec); border-color: var(--rec); color: white; font-weight: 600; }
   .rec b { color: white; }

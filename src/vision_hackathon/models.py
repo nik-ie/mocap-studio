@@ -29,10 +29,14 @@ def ensure(url: str, model_dir: Path) -> Path:
     return path
 
 
-def pose_landmarker(model_dir: Path, quality: str, min_confidence: float = 0.5):
+MODES = {"video": vision.RunningMode.VIDEO, "image": vision.RunningMode.IMAGE}
+
+
+def pose_landmarker(model_dir: Path, quality: str, min_confidence: float = 0.5,
+                    mode: str = "video"):
     return vision.PoseLandmarker.create_from_options(vision.PoseLandmarkerOptions(
         base_options=BaseOptions(model_asset_path=str(ensure(POSE_MODELS[quality], model_dir))),
-        running_mode=vision.RunningMode.VIDEO, num_poses=1,
+        running_mode=MODES[mode], num_poses=1,
         min_pose_detection_confidence=min_confidence, min_pose_presence_confidence=min_confidence,
         min_tracking_confidence=min_confidence,
     ))

@@ -9,6 +9,9 @@
   import TrackingControls from "../controls/TrackingControls.svelte";
   import ViewControls from "../controls/ViewControls.svelte";
   import PadGlyph from "../ui/PadGlyph.svelte";
+  import Segmented from "../ui/Segmented.svelte";
+  import { prefs } from "$lib/stores/prefs.svelte";
+  import type { ThemeChoice } from "$lib/stores/theme.svelte";
 
   let { open = $bindable(false) }: { open?: boolean } = $props();
   let el: HTMLElement | undefined = $state();
@@ -40,13 +43,16 @@
     <div class="scroll">
       <section><h3>Recording</h3><RecordingControls /></section>
       <section><h3>Tracking</h3><TrackingControls /></section>
-      <section><h3>View</h3><ViewControls /></section>
+      <section><h3>View</h3><ViewControls />
+        <Segmented label="Appearance" bind:value={prefs.theme}
+                   options={[{ value: "system" as ThemeChoice, label: "System" }, { value: "light" as ThemeChoice, label: "Light" }, { value: "dark" as ThemeChoice, label: "Dark" }]} />
+      </section>
     </div>
   </aside>
 {/if}
 
 <style>
-  .scrim { position: fixed; inset: 0; z-index: 60; background: rgba(4, 5, 7, 0.55); }
+  .scrim { position: fixed; inset: 0; z-index: 60; background: var(--scrim); }
   .menu {
     position: fixed; top: 0; right: 0; bottom: 0; z-index: 61; width: min(520px, 100vw);
     background: var(--panel); border-left: 1px solid var(--line-strong); box-shadow: var(--shadow);

@@ -17,7 +17,7 @@ from pathlib import Path
 
 from flask import Flask, Response, abort, jsonify, request, send_file, send_from_directory
 
-from vision_hackathon import mocap
+from vision_hackathon import media, mocap
 from vision_hackathon.camera import CameraManager
 from vision_hackathon.importer import Importer
 from vision_hackathon.library import Library
@@ -56,7 +56,8 @@ def create_app(cameras: CameraManager, settings: Settings, tracker: LiveTracker,
             "tracker": {"status": tracker.status, "fps": round(tracker.fps, 1)},
             "recording": tracker.recording_state(),
             "jobs": importer.list(),
-            "takes_version": len(library.metas),
+            "uploads": importer.list_uploads(),
+            "takes_version": library.version,
         }
 
     # -- live ------------------------------------------------------------------------------
@@ -201,17 +202,93 @@ def create_app(cameras: CameraManager, settings: Settings, tracker: LiveTracker,
             abort(404)
         return send_file(path, conditional=True)
 
+    # -- looking at videos -----------------------------------------------------------------
+    # The same three views of a staged upload and of an imported take's kept video: a still at
+    # any time and rotation, the pose found in it, and a suggested rotation.
+
+    def video_path(kind: str, item_id: str) -> tuple[Path, float]:
+        if kind == "uploads":
+            staged = importer.uploads[item_id]
+            return Path(staged.path), staged.info["duration"]
+        path = library.video(item_id)
+        if path is None:
+            raise ApiError("this take has no video", 404)
+        return path, library.meta(item_id)["duration"]
+
+    def still_args() -> tuple[float, int]:
+        try:
+            t, degrees = float(request.args.get("t", 0)), int(request.args.get("rotate", 0))
+        except ValueError:
+            raise ApiError("t and rotate must be numbers")
+        if degrees not in media.ROTATIONS:
+            raise ApiError("rotate must be 0, 90, 180 or 270")
+        return t, degrees
+
+    @app.get("/api/<any(uploads, takes):kind>/<item_id>/frame.jpg")
+    def video_frame(kind, item_id):
+        path, _ = video_path(kind, item_id)
+        t, degrees = still_args()
+        try:
+            width = min(int(request.args.get("w", media.PREVIEW_WIDTH)), media.MAX_WIDTH)
+        except ValueError:
+            raise ApiError("w must be a number")
+        try:
+            rgb = media.rotate(media.read_frames(path, [t], max(width, 64))[0], degrees)
+        except ValueError as exc:
+            raise ApiError(str(exc), 422)
+        return Response(media.jpeg(rgb), mimetype="image/jpeg",
+                        headers={"Cache-Control": "max-age=3600"})
+
+    @app.get("/api/<any(uploads, takes):kind>/<item_id>/look")
+    def video_look(kind, item_id):
+        path, _ = video_path(kind, item_id)
+        t, degrees = still_args()
+        try:
+            rgb, pose = importer.inspector.look(path, t, degrees)
+        except ValueError as exc:
+            raise ApiError(str(exc), 422)
+        upright = media.uprightness(pose, rgb.shape[1], rgb.shape[0]) if pose else None
+        return jsonify(pose=pose and pose["image"], upright=upright,
+                       width=rgb.shape[1], height=rgb.shape[0])
+
+    @app.get("/api/<any(uploads, takes):kind>/<item_id>/orientation")
+    def video_orientation(kind, item_id):
+        if kind == "uploads":
+            return jsonify(importer.suggest(item_id))
+        path, duration = video_path(kind, item_id)
+        return jsonify(importer.inspector.suggest_rotation(path, duration))
+
     # -- import ----------------------------------------------------------------------------
 
-    @app.route("/api/imports", methods=["GET", "POST"])
-    def imports():
+    @app.route("/api/uploads", methods=["GET", "POST"])
+    def uploads():
         if request.method == "POST":
             file = request.files.get("file")
             if not file or not file.filename:
                 raise ApiError("no video file")
             try:
-                options = json.loads(request.form.get("options", "{}"))
-                job = importer.submit(file, file.filename, options)
+                return jsonify(importer.stage(file, file.filename).public()), 201
+            except ValueError as exc:
+                raise ApiError(str(exc))
+        return jsonify(importer.list_uploads())
+
+    @app.delete("/api/uploads/<upload_id>")
+    def discard_upload(upload_id):
+        importer.discard(upload_id)
+        return "", 204
+
+    @app.route("/api/imports", methods=["GET", "POST"])
+    def imports():
+        if request.method == "POST":
+            file = request.files.get("file")
+            try:
+                if file and file.filename:  # upload and import in one go (scripts, curl)
+                    upload_id = importer.stage(file, file.filename).id
+                    options = json.loads(request.form.get("options", "{}"))
+                else:
+                    body = request.get_json(force=True) or {}
+                    upload_id, options = body.get("upload", ""), body.get("options", {})
+                job = importer.submit(upload_id, options)
             except ValueError as exc:
                 raise ApiError(str(exc))
             return jsonify(job.public()), 201
@@ -225,6 +302,14 @@ def create_app(cameras: CameraManager, settings: Settings, tracker: LiveTracker,
         else:
             importer.dismiss(job_id)
         return "", 204
+
+    @app.post("/api/takes/<take_id>/retrack")
+    def retrack(take_id):
+        try:
+            job = importer.retrack(take_id, request.get_json(force=True) or {})
+        except ValueError as exc:
+            raise ApiError(str(exc), 409)
+        return jsonify(job.public()), 201
 
     # -- the app ---------------------------------------------------------------------------
 

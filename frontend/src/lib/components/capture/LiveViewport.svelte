@@ -56,7 +56,7 @@
   .viewport { position: relative; width: 100%; height: 100%; overflow: hidden; }
   .hint {
     position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 0.6rem 1rem;
-    border-radius: 99px; background: rgba(18, 21, 26, 0.85); border: 1px solid var(--line);
+    border-radius: 99px; background: var(--glass); border: 1px solid var(--line);
     color: var(--text-2); pointer-events: none; white-space: nowrap;
   }
 </style>

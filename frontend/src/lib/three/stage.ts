@@ -3,8 +3,24 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { gamepad } from "$lib/gamepad/gamepad.svelte";
+import { theme, type ThemeName } from "$lib/stores/theme.svelte";
 
-const BG = 0x0d0f12;
+interface ScenePalette {
+  background: number;
+  floor: number;
+  grid: [number, number]; // centre lines, other lines
+  ring: number;
+  sky: number;
+  ground: number;          // hemisphere light colours
+  hemisphere: number;      // its intensity
+}
+
+const PALETTES: Record<ThemeName, ScenePalette> = {
+  dark: { background: 0x0d0f12, floor: 0x15181d, grid: [0x2c323b, 0x1f242b], ring: 0x3a4250,
+    sky: 0xdfe8ff, ground: 0x1a1c20, hemisphere: 1.4 },
+  light: { background: 0xe4e8ee, floor: 0xd6dce4, grid: [0xaeb7c3, 0xc4cbd5], ring: 0x8e99a8,
+    sky: 0xffffff, ground: 0xb9c0ca, hemisphere: 1.6 },
+};
 const VIEW_DIR = new THREE.Vector3(0.35, 0.28, 1).normalize();
 
 export class Stage {
@@ -24,6 +40,7 @@ export class Stage {
   private observer: ResizeObserver;
   private raf = 0;
   private last = performance.now();
+  private unwatch: () => void;
 
   constructor(private container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -33,8 +50,8 @@ export class Stage {
     this.renderer.domElement.style.display = "block";
     container.appendChild(this.renderer.domElement);
 
-    this.scene.background = new THREE.Color(BG);
-    this.scene.fog = new THREE.Fog(BG, 10, 28);
+    const fog = new THREE.Fog(0, 10, 28);
+    this.scene.fog = fog;
     this.camera.position.set(1.2, 1.5, 4.2);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.target.set(0, 0.95, 0);
@@ -45,7 +62,8 @@ export class Stage {
     this.controls.addEventListener("start", () => (this.autoFrame = false));
     this.renderer.domElement.addEventListener("dblclick", () => this.resetView());
 
-    this.scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x1a1c20, 1.4));
+    const hemi = new THREE.HemisphereLight();
+    this.scene.add(hemi);
     const key = new THREE.DirectionalLight(0xffffff, 2.2);
     key.position.set(3, 6, 4);
     key.castShadow = true;
@@ -57,20 +75,34 @@ export class Stage {
     rim.position.set(-4, 3, -5);
     this.scene.add(rim);
 
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(14, 64),
-      new THREE.MeshStandardMaterial({ color: 0x15181d, roughness: 0.95 }));
+    const floorMaterial = new THREE.MeshStandardMaterial({ roughness: 0.95 });
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(14, 64), floorMaterial);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     this.scene.add(floor);
-    const grid = new THREE.GridHelper(20, 40, 0x2c323b, 0x1f242b);
-    grid.position.y = 0.001;
-    this.scene.add(grid);
+    let grid: THREE.GridHelper | null = null;
     // Origin marker: where a take starts.
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.3, 48),
-      new THREE.MeshBasicMaterial({ color: 0x3a4250, side: THREE.DoubleSide }));
+    const ringMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.3, 48), ringMaterial);
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.002;
     this.scene.add(ring);
+
+    this.unwatch = theme.watch(name => {
+      const p = PALETTES[name];
+      this.scene.background = new THREE.Color(p.background);
+      fog.color.setHex(p.background);
+      hemi.color.setHex(p.sky);
+      hemi.groundColor.setHex(p.ground);
+      hemi.intensity = p.hemisphere;
+      floorMaterial.color.setHex(p.floor);
+      ringMaterial.color.setHex(p.ring);
+      // A grid's colours are baked into its geometry, so it's rebuilt.
+      if (grid) { this.scene.remove(grid); grid.dispose(); }
+      grid = new THREE.GridHelper(20, 40, p.grid[0], p.grid[1]);
+      grid.position.y = 0.001;
+      this.scene.add(grid);
+    });
 
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(container);
@@ -134,6 +166,7 @@ export class Stage {
 
   dispose() {
     cancelAnimationFrame(this.raf);
+    this.unwatch();
     this.observer.disconnect();
     this.controls.dispose();
     this.renderer.dispose();

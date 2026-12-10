@@ -1,9 +1,14 @@
 <script lang="ts">
-  // One take: play it back as it will export, tune the clean-up, export, rename or delete.
+  // One take: play it back as it will export, tune the clean-up, export, rename or delete;
+  // for an imported take, check its video's rotation and track it again.
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import CleanupControls from "$components/library/CleanupControls.svelte";
   import ExportPanel from "$components/library/ExportPanel.svelte";
+  import JobCard from "$components/import/JobCard.svelte";
+  import VideoCheck from "$components/import/VideoCheck.svelte";
+  import Segmented from "$components/ui/Segmented.svelte";
+  import Toggle from "$components/ui/Toggle.svelte";
   import Playback from "$components/library/Playback.svelte";
   import Button from "$components/ui/Button.svelte";
   import Dialog from "$components/ui/Dialog.svelte";
@@ -14,9 +19,10 @@
   import { useButton } from "$lib/gamepad/gamepad.svelte";
   import { pageHasFocus } from "$lib/gamepad/nav";
   import { library } from "$lib/stores/library.svelte";
+  import { live } from "$lib/stores/live.svelte";
   import { prefs } from "$lib/stores/prefs.svelte";
   import { attempt, toast } from "$lib/stores/toasts.svelte";
-  import type { CleanupOptions, Preview, TakeMeta } from "$lib/types";
+  import type { CleanupOptions, Preview, Quality, Rotation, TakeMeta } from "$lib/types";
 
   const id = $derived(page.params.id!);
   let take: TakeMeta | null = $state(null);
@@ -27,6 +33,7 @@
   let renaming = $state(false);
   let newName = $state("");
   let confirmDelete = $state(false);
+  let reload = $state(0); // bumped when the take's motion is replaced
 
   $effect(() => {
     const takeId = id;
@@ -34,11 +41,45 @@
     api.take(takeId).then(t => (take = t)).catch(e => (error = e.message));
   });
 
+  // Tracking the video again: the latest such job for this take, and the dialog to start one.
+  const job = $derived(live.status?.jobs.findLast(j => j.kind === "retrack" && j.take_id === id) ?? null);
+  const retrackActive = $derived(job?.state === "queued" || job?.state === "running");
+  let retrackOpen = $state(false);
+  let retrack = $state<{ rotate: Rotation; quality: Quality; hands: boolean }>({ rotate: 0, quality: "heavy", hands: true });
+  let watching: string | null = null; // a re-track seen running while this page is open
+
+  function openRetrack() {
+    if (!take) return;
+    retrack = { rotate: take.source.rotate ?? 0, quality: take.source.quality ?? "heavy", hands: take.source.hands ?? true };
+    retrackOpen = true;
+  }
+
+  async function startRetrack() {
+    const started = await attempt(() => api.retrack(id, { ...retrack }), "Couldn't start tracking");
+    if (started) retrackOpen = false;
+  }
+
+  // When a re-track finishes while you watch, load the new motion.
+  $effect(() => {
+    if (!job) return;
+    if (job.state === "queued" || job.state === "running") { watching = job.id; return; }
+    if (job.state !== "done" || job.id !== watching) return;
+    watching = null;
+    const takeId = id;
+    api.take(takeId).then(t => {
+      take = t;
+      library.upsert(t);
+      reload++;
+      toast("success", "Tracked again", `${t.name} now uses the new motion.`);
+    }).catch(() => {});
+  });
+
   // Re-solve the preview when the clean-up changes (debounced while dragging sliders).
   let timer: ReturnType<typeof setTimeout>;
   let requestId = 0;
   $effect(() => {
     const takeId = id, opts = $state.snapshot(options);
+    reload;
     clearTimeout(timer);
     timer = setTimeout(async () => {
       const mine = ++requestId;
@@ -100,7 +141,7 @@
       {#if error && !preview}
         <div class="error"><Icon name="alert" size={28} /><b>Can't play this take</b><span class="muted">{error}</span></div>
       {:else}
-        <Playback {preview} {loading} video={take?.video ? api.videoUrl(take.id) : null} />
+        <Playback {preview} {loading} video={take?.video ? api.videoUrl(take.id) : null} rotate={take?.source.rotate ?? 0} />
       {/if}
     </div>
   </div>
@@ -114,6 +155,19 @@
           <div><b class="mono right">{percent(take.coverage.right)}</b><span class="faint">Right hand</span></div>
         </div>
       </Panel>
+      {#if take.video}
+        <Panel title="Source video" icon="film">
+          <dl class="facts">
+            <dt>Rotation</dt><dd>{({ 0: "As filmed", 90: "90° right", 180: "180°", 270: "90° left" })[take.source.rotate ?? 0]}</dd>
+            <dt>Body model</dt><dd class="cap">{take.source.quality ?? "—"}</dd>
+            <dt>Fingers</dt><dd>{take.source.hands === false ? "Not tracked" : "Tracked"}</dd>
+          </dl>
+          {#if job && (retrackActive || job.state === "failed")}
+            <JobCard {job} />
+          {/if}
+          <Button icon="rotate" onclick={openRetrack} disabled={retrackActive}>Check rotation & track again</Button>
+        </Panel>
+      {/if}
       <Panel title="Clean-up" icon="sliders">
         <CleanupControls bind:options defaultFov={take.source.fov ?? 65} />
       </Panel>
@@ -135,6 +189,25 @@
   {/snippet}
 </Dialog>
 
+<Dialog bind:open={retrackOpen} title="Track {take?.name} again" width={680}>
+  {#if take && retrackOpen}
+    <VideoCheck video={{ kind: "takes", id: take.id }} duration={take.duration}
+                width={take.source.rotate === 90 || take.source.rotate === 270 ? take.source.height ?? 16 : take.source.width ?? 16}
+                height={take.source.rotate === 90 || take.source.rotate === 270 ? take.source.width ?? 9 : take.source.height ?? 9}
+                bind:rotate={retrack.rotate} compact />
+    <div class="retrack-opts">
+      <Segmented label="Body model" bind:value={retrack.quality}
+                 options={[{ value: "lite" as Quality, label: "Lite" }, { value: "full" as Quality, label: "Full" }, { value: "heavy" as Quality, label: "Heavy" }]} />
+      <Toggle label="Track fingers" bind:checked={retrack.hands} />
+    </div>
+    <p class="faint small">The take's motion is replaced with the new tracking; its name and video stay. Files you've already exported aren't affected.</p>
+  {/if}
+  {#snippet footer()}
+    <Button variant="ghost" onclick={() => (retrackOpen = false)}>Cancel</Button>
+    <Button variant="primary" icon="rotate" onclick={startRetrack} data-autofocus>Track again</Button>
+  {/snippet}
+</Dialog>
+
 <Dialog bind:open={confirmDelete} title="Delete {take?.name}?" width={400}>
   <p class="muted">The take{take?.video ? " and its video" : ""} will be removed from the library. This can't be undone.</p>
   {#snippet footer()}
@@ -153,7 +226,7 @@
   h2 { font-size: 18px; }
   .meta { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .player { flex: 1; min-height: 0; }
-  .error { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.4rem; border: 1px solid var(--line); border-radius: var(--radius); color: #ff8a95; }
+  .error { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.4rem; border: 1px solid var(--line); border-radius: var(--radius); color: var(--danger-text); }
   .error b { color: var(--text); }
   .inspector { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
   .coverage { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; text-align: center; }
@@ -161,6 +234,12 @@
   .coverage b { font-size: 18px; }
   .left { color: var(--left); }
   .right { color: var(--right); }
+  .facts { display: grid; grid-template-columns: auto 1fr; gap: 0.35rem 1rem; margin: 0; font-size: 13px; }
+  .facts dt { color: var(--text-3); }
+  .facts dd { margin: 0; text-align: right; }
+  .cap { text-transform: capitalize; }
+  .retrack-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; align-items: end; }
+  .small { font-size: 12.5px; }
   .text { width: 100%; height: 38px; padding: 0 0.7rem; border-radius: var(--radius-sm); border: 1px solid var(--line-strong); background: var(--bg-raised); outline: none; }
   .text:focus { border-color: var(--accent); }
   @media (max-width: 1100px) { .take { grid-template-columns: 1fr; height: auto; } .player { height: 70vh; } }

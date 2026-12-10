@@ -2,6 +2,7 @@
   // The camera's MJPEG stream with the tracked skeleton drawn over it. The stream is the raw
   // camera image; tracking runs on the rotated image, so the picture is rotated with CSS to
   // match and the overlay is drawn in the rotated frame.
+  import { bodyEdges, KEY_JOINTS } from "$lib/skeleton2d";
   import { live } from "$lib/stores/live.svelte";
   import { prefs } from "$lib/stores/prefs.svelte";
   import Button from "../ui/Button.svelte";
@@ -50,16 +51,15 @@
       }
       ctx.stroke();
     };
-    const LEFT = new Set([11, 13, 15, 23, 25, 27, 29, 31]);
     const pose = frame.pose.image;
-    const body = live.edges.pose.filter(([a, b]) => a >= 11 && b >= 11 && !(a >= 17 && a <= 22) && !(b >= 17 && b <= 22));
-    line(pose, body.filter(([a, b]) => LEFT.has(a) && LEFT.has(b)), "#35c9e8", 3);
-    line(pose, body.filter(([a, b]) => !LEFT.has(a) && !LEFT.has(b)), "#ff9a3c", 3);
-    line(pose, body.filter(([a, b]) => LEFT.has(a) !== LEFT.has(b)), "#d9dee7", 3);
+    const body = bodyEdges(live.edges.pose);
+    line(pose, body.left, "#35c9e8", 3);
+    line(pose, body.right, "#ff9a3c", 3);
+    line(pose, body.centre, "#d9dee7", 3);
     if (frame.hands.left) line(frame.hands.left.image, live.edges.hand, "#35c9e8", 1.6);
     if (frame.hands.right) line(frame.hands.right.image, live.edges.hand, "#ff9a3c", 1.6);
     ctx.fillStyle = "#fff";
-    for (const i of [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]) {
+    for (const i of KEY_JOINTS) {
       const p = pose[i];
       if (p[2] < 0.4) continue;
       ctx.beginPath(); ctx.arc(p[0] * W, p[1] * H, 3.2 * dpr, 0, Math.PI * 2); ctx.fill();
@@ -87,7 +87,7 @@
 </div>
 
 <style>
-  .feed { position: relative; width: 100%; height: 100%; display: grid; place-items: center; overflow: hidden; background: #050608; }
+  .feed { position: relative; width: 100%; height: 100%; display: grid; place-items: center; overflow: hidden; background: var(--viewport); }
   .frame { position: relative; overflow: hidden; }
   .frame.mirror { transform: scaleX(-1); }
   img, canvas { position: absolute; left: 50%; top: 50%; }

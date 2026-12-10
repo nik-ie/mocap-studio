@@ -29,7 +29,7 @@
     background: none; border: 0; padding: 0.45rem 0.5rem; margin: 0 -0.5rem; width: calc(100% + 1rem);
     border-radius: var(--radius-sm); text-align: left;
   }
-  .toggle:hover:not(:disabled) { background: rgba(255, 255, 255, 0.03); }
+  .toggle:hover:not(:disabled) { background: var(--hover-soft); }
   .toggle:disabled { opacity: 0.45; cursor: default; }
   .text { display: flex; flex-direction: column; min-width: 0; }
   .label { font-weight: 500; }

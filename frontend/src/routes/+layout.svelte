@@ -13,11 +13,14 @@
   import { activate, move } from "$lib/gamepad/nav";
   import { live } from "$lib/stores/live.svelte";
   import { recorder } from "$lib/stores/recorder.svelte";
+  import { theme } from "$lib/stores/theme.svelte";
   import { toast } from "$lib/stores/toasts.svelte";
   import { SECTIONS, sectionIndex } from "$lib/sections";
 
   let { children }: { children: Snippet } = $props();
   let quickMenu = $state(false);
+
+  theme.start();
 
   onMount(() => {
     gamepad.start();

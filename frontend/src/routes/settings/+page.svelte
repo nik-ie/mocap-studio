@@ -10,6 +10,7 @@
   import { BINDINGS } from "$lib/gamepad/glyphs";
   import { live } from "$lib/stores/live.svelte";
   import { prefs, resetPrefs } from "$lib/stores/prefs.svelte";
+  import type { ThemeChoice } from "$lib/stores/theme.svelte";
   import { attempt, toast } from "$lib/stores/toasts.svelte";
 
   const camera = $derived(live.status?.camera);
@@ -75,6 +76,8 @@
     </Panel>
 
     <Panel title="Interface" icon="sliders">
+      <Segmented label="Appearance" bind:value={prefs.theme}
+                 options={[{ value: "system" as ThemeChoice, label: "System" }, { value: "light" as ThemeChoice, label: "Light" }, { value: "dark" as ThemeChoice, label: "Dark" }]} />
       <Toggle label="Controller hints" hint="Button reminders along the bottom" bind:checked={prefs.hints} />
       <Toggle label="Controller rumble" hint="On countdown, start and stop" bind:checked={prefs.haptics} />
       <Toggle label="Sounds" hint="Countdown beeps" bind:checked={prefs.sounds} />

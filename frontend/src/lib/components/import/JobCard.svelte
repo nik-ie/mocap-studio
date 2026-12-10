@@ -14,7 +14,7 @@
 <article class="job {job.state}">
   <div class="top">
     <Icon name="film" size={18} />
-    <b class="name" title={job.file}>{job.file}</b>
+    <b class="name" title={job.file}>{job.kind === "retrack" ? `Tracking ${job.file} again` : job.file}</b>
     <span class="state">
       {#if job.state === "queued"}Queued
       {:else if job.state === "running"}{Math.round(job.progress * 100)}%
@@ -41,7 +41,7 @@
     {#if active}
       <Button size="sm" variant="danger" icon="x" onclick={() => attempt(() => api.cancelImport(job.id))}>Cancel</Button>
     {:else}
-      {#if job.take_id}<Button size="sm" variant="primary" icon="play" href="/library/{job.take_id}">Open take</Button>{/if}
+      {#if job.take_id && job.kind !== "retrack"}<Button size="sm" variant="primary" icon="play" href="/library/{job.take_id}">Open take</Button>{/if}
       <Button size="sm" variant="ghost" onclick={() => attempt(() => api.cancelImport(job.id))}>Dismiss</Button>
     {/if}
   </div>
@@ -53,7 +53,7 @@
   .name { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .state { margin-left: auto; display: inline-flex; gap: 0.3rem; align-items: center; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
   .done .state { color: var(--ok); }
-  .failed .state, .err { color: #ff8a95; }
+  .failed .state, .err { color: var(--danger-text); }
   .detail { font-size: 12.5px; }
   .actions { display: flex; gap: 0.4rem; justify-content: flex-end; }
 </style>

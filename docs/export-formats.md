@@ -38,7 +38,7 @@ Not exported:
 ## How the BVH is made
 
 MediaPipe gives joint *positions*, but BVH stores *rotations*, so each take is solved onto a rig
-(`src/vision_hackathon/mocap/`):
+(`src/lib/mocap/`):
 
 1. **Resample** to a fixed rate (live tracking is uneven); bridge gaps up to 0.5 s.
 2. **Recover travel.** MediaPipe's world landmarks are centred on the hips, so the performer

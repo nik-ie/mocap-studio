@@ -17,8 +17,18 @@ export type Hands = { left: HandResult | null; right: HandResult | null };
 export interface Detection { pose: PoseResult | null; hands: Hands }
 interface Candidate extends HandResult { label: string }
 
-let fileset: ReturnType<typeof FilesetResolver.forVisionTasks> | null = null;
-const vision = () => (fileset ??= FilesetResolver.forVisionTasks(`${ASSETS}/wasm`));
+type Fileset = Awaited<ReturnType<typeof FilesetResolver.forVisionTasks>>;
+let fileset: Promise<Fileset> | null = null;
+
+/** MediaPipe's WebAssembly runtime, downloaded once. Each landmarker would otherwise fetch its own
+ *  copy (15 MB), so the binary is fetched here and handed to them as a local blob URL. */
+const vision = () => (fileset ??= (async () => {
+  const fs = await FilesetResolver.forVisionTasks(`${ASSETS}/wasm`);
+  const res = await fetch(fs.wasmBinaryPath);
+  if (!res.ok) throw new Error(`Couldn't load the tracking runtime (${res.status})`);
+  const binary = new Blob([await res.arrayBuffer()], { type: "application/wasm" });
+  return { ...fs, wasmBinaryPath: URL.createObjectURL(binary) };
+})().catch(err => { fileset = null; throw err; }));
 
 export type Delegate = "GPU" | "CPU";
 

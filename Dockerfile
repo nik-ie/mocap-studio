@@ -12,6 +12,8 @@ COPY scripts ./scripts
 RUN node scripts/fetch-mediapipe.mjs
 COPY . .
 RUN pnpm run build
+# Pre-compress for nginx's gzip_static: the WebAssembly shrinks from 15 MB to 4 MB, models by 10-25%.
+RUN find build -type f \( -name '*.wasm' -o -name '*.task' -o -name '*.js' -o -name '*.css' -o -name '*.html' -o -name '*.json' -o -name '*.svg' \) -exec gzip -9 -k {} \;
 
 FROM nginxinc/nginx-unprivileged:1.27-alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf

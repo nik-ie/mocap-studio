@@ -29,7 +29,7 @@
       </a>
     {/if}
     {#if live.status !== "off"}
-      <span class="chip" class:bad={!camera.ok && !!camera.error} title={camera.error ?? camera.label ?? ""}>
+      <span class="chip camera" class:bad={!camera.ok && !!camera.error} title={camera.error ?? camera.label ?? ""}>
         <Icon name="camera" size={14} />{camera.ok ? `${camera.width}×${camera.height}` : "No camera"}
       </span>
       {#if live.status !== "no-camera"}
@@ -39,7 +39,7 @@
         </span>
       {/if}
     {/if}
-    <span class="chip" class:good={gamepad.connected} title={gamepad.name || "Press any button on a controller to connect it"}>
+    <span class="chip pad" class:good={gamepad.connected} title={gamepad.name || "Press any button on a controller to connect it"}>
       <Icon name="gamepad" size={15} />
       {gamepad.connected ? (gamepad.kind === "playstation" ? "PlayStation" : gamepad.kind === "xbox" ? "Xbox" : "Controller") : "No controller"}
     </span>
@@ -68,4 +68,11 @@
   .rec b { color: white; }
   .rec .dot { background: white; animation: blink 1s steps(2) infinite; }
   @keyframes blink { 50% { opacity: 0; } }
+
+  /* Phones: only what matters at a glance (recording, import progress, tracking). */
+  @media (max-width: 700px) {
+    header { padding: 0 0.8rem; padding-top: env(safe-area-inset-top); height: calc(48px + env(safe-area-inset-top)); }
+    .chips { min-width: 0; overflow: hidden; }
+    .chip.pad, .chip.camera { display: none; }
+  }
 </style>

@@ -73,7 +73,9 @@
 <Toaster />
 
 <style>
-  .app { display: flex; height: 100vh; }
-  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .app { display: flex; height: 100vh; height: 100dvh; }
+  /* Phones: the sections move to a tab bar along the bottom (see NavRail). */
+  @media (max-width: 700px) { .app { flex-direction: column; } }
+  .main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   main { flex: 1; min-height: 0; overflow: auto; }
 </style>

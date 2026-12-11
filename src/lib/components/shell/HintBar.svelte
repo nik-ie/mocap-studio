@@ -22,6 +22,7 @@
 {/if}
 
 <style>
+  @media (max-width: 700px) { footer { display: none !important; } }
   footer {
     flex: none; height: 44px; display: flex; align-items: center; gap: 1.4rem; padding: 0 1.1rem;
     border-top: 1px solid var(--line); background: var(--bg-raised); color: var(--text-2);

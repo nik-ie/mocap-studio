@@ -74,4 +74,10 @@
     .views { min-height: 60vh; }
     .views.split { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; min-height: 90vh; }
   }
+  /* Phones: the views and the record button fill the first screen; settings follow below. */
+  @media (max-width: 700px) {
+    .capture { padding: 10px; gap: 10px; }
+    .stage-col { height: calc(100svh - 130px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); gap: 10px; }
+    .views, .views.split { min-height: 0; gap: 10px; }
+  }
 </style>

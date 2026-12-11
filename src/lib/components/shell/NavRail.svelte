@@ -48,4 +48,15 @@
     background: var(--accent); color: var(--accent-ink); font: 700 10px/16px var(--font); font-style: normal;
   }
   .bumper { opacity: 0.8; margin: 4px 0; }
+
+  /* Phones: a tab bar along the bottom, clear of the home indicator. */
+  @media (max-width: 700px) {
+    nav {
+      order: 2; width: 100%; flex-direction: row; justify-content: space-around; gap: 0;
+      padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); border-right: none; border-top: 1px solid var(--line);
+    }
+    .logo, .bumper { display: none; }
+    a:not(.logo) { flex: 1; width: auto; max-width: 90px; }
+    a.active::before { left: 25%; right: 25%; top: -5px; bottom: auto; width: auto; height: 3px; border-radius: 0 0 3px 3px; }
+  }
 </style>

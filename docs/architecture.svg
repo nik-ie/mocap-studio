@@ -1,0 +1,152 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 810" width="1600" height="810" font-family="Helvetica, Arial, sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#334155"/></marker>
+<style>.t{fill:#fff;font-size:14px;font-weight:700} .b{fill:#0f172a;font-size:12.5px} .s{fill:#475569;font-size:12.5px} .l{fill:#334155;font-size:11.5px;font-style:italic} .c{fill:#334155;font-size:14px;font-weight:700} .h{fill:#0f172a;font-size:22px;font-weight:700}</style></defs>
+<rect width="1600" height="810" fill="#ffffff"/>
+<text x="20" y="44" class="h">Mocap Studio: system architecture</text>
+<rect x="20" y="70" width="1210" height="720" rx="16" fill="#f1f5f9" stroke="#94a3b8" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="40" y="100" class="c">Browser on the user's laptop or phone (all processing happens here)</text>
+<rect x="1260" y="70" width="320" height="720" rx="16" fill="#f8fafc" stroke="#94a3b8" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="1280" y="100" class="c">Server (static files only)</text>
+<rect x="40" y="120" width="250" height="90" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<path d="M40 130 a10 10 0 0 1 10 -10 h230 a10 10 0 0 1 10 10 v20 h-250 z" fill="#0e7490"/>
+<text x="52" y="141" class="t">Controls</text>
+<text x="52" y="172" class="b">Gamepad API (Xbox, PlayStation)</text>
+<text x="52" y="191" class="b">touch, mouse, keyboard</text>
+<rect x="340" y="120" width="270" height="90" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<path d="M340 130 a10 10 0 0 1 10 -10 h250 a10 10 0 0 1 10 10 v20 h-270 z" fill="#0e7490"/>
+<text x="352" y="141" class="t">Camera</text>
+<text x="352" y="172" class="b">getUserMedia, device picker</text>
+<text x="352" y="191" class="b">rotation applied on a canvas</text>
+<rect x="940" y="120" width="270" height="90" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<path d="M940 130 a10 10 0 0 1 10 -10 h250 a10 10 0 0 1 10 10 v20 h-270 z" fill="#0e7490"/>
+<text x="952" y="141" class="t">Video file</text>
+<text x="952" y="172" class="b">File API: MP4, MOV, WebM</text>
+<text x="952" y="191" class="b">kept with the take for re-tracking</text>
+<rect x="40" y="250" width="250" height="450" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<path d="M40 260 a10 10 0 0 1 10 -10 h230 a10 10 0 0 1 10 10 v20 h-250 z" fill="#2563eb"/>
+<text x="52" y="271" class="t">User interface: SvelteKit SPA</text>
+<text x="52" y="302" class="b">Svelte 5, TypeScript</text>
+<text x="52" y="321" class="b"></text>
+<text x="52" y="340" class="b">Pages</text>
+<text x="52" y="359" class="s">Capture, Import, Library (take</text>
+<text x="52" y="378" class="s">page), Settings</text>
+<text x="52" y="397" class="b"></text>
+<text x="52" y="416" class="b">Views</text>
+<text x="52" y="435" class="s">three.js 3D stage: live rig and</text>
+<text x="52" y="454" class="s">take playback</text>
+<text x="52" y="473" class="s">2D skeleton over the camera</text>
+<text x="52" y="492" class="b"></text>
+<text x="52" y="511" class="b">Interaction</text>
+<text x="52" y="530" class="s">spatial focus navigation for</text>
+<text x="52" y="549" class="s">controllers, countdown, rumble</text>
+<text x="52" y="568" class="s">light and dark themes</text>
+<text x="52" y="587" class="s">phone layout with tab bar</text>
+<rect x="340" y="250" width="270" height="215" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<path d="M340 260 a10 10 0 0 1 10 -10 h250 a10 10 0 0 1 10 10 v20 h-270 z" fill="#c2410c"/>
+<text x="352" y="271" class="t">Live capture (live store)</text>
+<text x="352" y="302" class="b">requestVideoFrameCallback:</text>
+<text x="352" y="321" class="s">one detection per camera frame</text>
+<text x="352" y="340" class="b">VIDEO mode, rising timestamps</text>
+<text x="352" y="359" class="b">solveRoot: distance to camera</text>
+<text x="352" y="378" class="b">recorder: countdown, auto-stop,</text>
+<text x="352" y="397" class="s">frames buffered (max 30 min)</text>
+<text x="352" y="416" class="b">camera on only while needed</text>
+<rect x="640" y="250" width="270" height="215" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<path d="M640 260 a10 10 0 0 1 10 -10 h250 a10 10 0 0 1 10 10 v20 h-270 z" fill="#c2410c"/>
+<text x="652" y="271" class="t">Tracking: MediaPipe Tasks</text>
+<text x="652" y="302" class="b">WebAssembly + WebGL (GPU),</text>
+<text x="652" y="321" class="s">CPU fallback</text>
+<text x="652" y="340" class="b">PoseLandmarker (BlazePose GHUM)</text>
+<text x="652" y="359" class="s">Lite / Full / Heavy: 33 landmarks,</text>
+<text x="652" y="378" class="s">image + world (metres)</text>
+<text x="652" y="397" class="b">HandLandmarker: 2 × 21 landmarks</text>
+<text x="652" y="416" class="b">assignHands: match to the wrists</text>
+<rect x="940" y="250" width="270" height="215" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<path d="M940 260 a10 10 0 0 1 10 -10 h250 a10 10 0 0 1 10 10 v20 h-270 z" fill="#c2410c"/>
+<text x="952" y="271" class="t">Video import (importer store)</text>
+<text x="952" y="302" class="b">frame-rate probe (rVFC timestamps)</text>
+<text x="952" y="321" class="b">seek to every frame, Heavy model</text>
+<text x="952" y="340" class="b">orientation check:</text>
+<text x="952" y="359" class="s">7 frames × 4 rotations, uprightness</text>
+<text x="952" y="378" class="b">job queue: cancel, re-track</text>
+<text x="952" y="397" class="b">pauses live tracking meanwhile</text>
+<rect x="340" y="540" width="270" height="160" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<path d="M340 550 a10 10 0 0 1 10 -10 h250 a10 10 0 0 1 10 10 v20 h-270 z" fill="#15803d"/>
+<text x="352" y="561" class="t">Storage: IndexedDB</text>
+<text x="352" y="592" class="b">metas: take summaries</text>
+<text x="352" y="611" class="b">docs: every tracked frame</text>
+<text x="352" y="630" class="b">videos: source video Blobs</text>
+<text x="352" y="649" class="b">localStorage: settings, preferences</text>
+<text x="352" y="668" class="b">persistent-storage request</text>
+<rect x="640" y="540" width="270" height="160" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<path d="M640 550 a10 10 0 0 1 10 -10 h250 a10 10 0 0 1 10 10 v20 h-270 z" fill="#7c3aed"/>
+<text x="652" y="561" class="t">Solver: Web Worker</text>
+<text x="652" y="592" class="b">root travel: weighted least squares</text>
+<text x="652" y="611" class="b">resample, fill gaps up to 0.5 s</text>
+<text x="652" y="630" class="b">zero-phase Gaussian smoothing</text>
+<text x="652" y="649" class="b">ground the feet, Y-up world</text>
+<text x="652" y="668" class="b">51-joint Mixamo rig rotations</text>
+<rect x="940" y="540" width="270" height="160" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<path d="M940 550 a10 10 0 0 1 10 -10 h250 a10 10 0 0 1 10 10 v20 h-270 z" fill="#475569"/>
+<text x="952" y="561" class="t">Exports (downloads)</text>
+<text x="952" y="592" class="b">.bvh: Blender, Maya, Unity, Unreal</text>
+<text x="952" y="611" class="b">.c3d: ezc3d, Mokka, OpenSim</text>
+<text x="952" y="630" class="b">.json: load back into the app</text>
+<text x="952" y="649" class="b">made on demand, never uploaded</text>
+<rect x="1280" y="120" width="280" height="110" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<path d="M1280 130 a10 10 0 0 1 10 -10 h260 a10 10 0 0 1 10 10 v20 h-280 z" fill="#334155"/>
+<text x="1292" y="141" class="t">Traefik / Caddy</text>
+<text x="1292" y="172" class="b">HTTPS (needed for camera access)</text>
+<text x="1292" y="191" class="b">serves the app, WASM and models</text>
+<text x="1292" y="210" class="s">to the browser, once, then cached</text>
+<rect x="1280" y="250" width="280" height="215" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<path d="M1280 260 a10 10 0 0 1 10 -10 h260 a10 10 0 0 1 10 10 v20 h-280 z" fill="#334155"/>
+<text x="1292" y="271" class="t">Docker: nginx :8080</text>
+<text x="1292" y="302" class="b">static app bundle (JS, CSS)</text>
+<text x="1292" y="321" class="b">MediaPipe WebAssembly (15 MB)</text>
+<text x="1292" y="340" class="b">models (.task): pose Lite 5.5 MB,</text>
+<text x="1292" y="359" class="s">Full 9 MB, Heavy 29 MB, hand 7.5 MB</text>
+<text x="1292" y="378" class="b">SPA fallback, cache headers</text>
+<text x="1292" y="397" class="b">no server-side processing</text>
+<text x="1292" y="416" class="b">no user data stored</text>
+<rect x="1280" y="540" width="280" height="225" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<path d="M1280 550 a10 10 0 0 1 10 -10 h260 a10 10 0 0 1 10 10 v20 h-280 z" fill="#475569"/>
+<text x="1292" y="561" class="t">Build and deploy</text>
+<text x="1292" y="592" class="b">pnpm install</text>
+<text x="1292" y="611" class="b">fetch-mediapipe.mjs:</text>
+<text x="1292" y="630" class="s">copy WASM, download models</text>
+<text x="1292" y="649" class="b">vite build: static files</text>
+<text x="1292" y="668" class="b">docker build: Node stage,</text>
+<text x="1292" y="687" class="s">then nginx-unprivileged</text>
+<text x="1292" y="706" class="b">devpush: build linux/amd64,</text>
+<text x="1292" y="725" class="s">ship image over ssh,</text>
+<text x="1292" y="744" class="s">serve at a public HTTPS URL</text>
+<path d="M165 210 L165 248" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<path d="M475 210 L475 248" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<text x="482" y="234" class="l" text-anchor="start">MediaStream</text>
+<path d="M1075 210 L1075 248" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<text x="1082" y="234" class="l" text-anchor="start">Blob</text>
+<path d="M610 340 L638 340" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<path d="M640 420 L612 420" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<path d="M940 340 L912 340" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<path d="M910 420 L938 420" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<text x="625" y="328" class="l" text-anchor="middle">frame</text>
+<text x="625" y="442" class="l" text-anchor="middle">pose</text>
+<text x="925" y="328" class="l" text-anchor="middle">frame</text>
+<text x="925" y="442" class="l" text-anchor="middle">pose</text>
+<path d="M340 380 L292 380" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<text x="316" y="356" class="l" text-anchor="middle">live</text>
+<text x="316" y="370" class="l" text-anchor="middle">frame</text>
+<path d="M445 465 L445 538" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<text x="452" y="505" class="l" text-anchor="start">take on stop</text>
+<path d="M1010 465 L1010 500 L560 500 L560 538" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<text x="790" y="493" class="l" text-anchor="middle">take + video</text>
+<path d="M610 610 L638 610" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<path d="M910 610 L938 610" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<path d="M775 700 L775 745 L165 745 L165 702" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<text x="470" y="737" class="l" text-anchor="middle">preview for 3D playback</text>
+<path d="M1280 175 L1232 175" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<path d="M1420 540 L1420 467" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+<text x="1428" y="508" class="l" text-anchor="start">image</text>
+<path d="M1420 230 L1420 248" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#a)"/>
+</svg>

@@ -93,6 +93,8 @@ play/pause.
 
 ## Layout
 
+![System architecture](docs/architecture.svg)
+
 ```
 src/lib/mocap/       take format, clean-up, skeleton solver, BVH and C3D writers (+ tests);
                      worker.ts runs previews and exports off the main thread

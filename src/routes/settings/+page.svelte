@@ -49,6 +49,7 @@
 
     <Panel title="Tracking" icon="capture">
       <TrackingControls />
+      <div><Button size="sm" variant="ghost" icon="sliders" href="/settings/benchmark">Benchmark this device</Button></div>
     </Panel>
 
     <Panel title="Interface" icon="sliders">

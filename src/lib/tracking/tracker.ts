@@ -20,13 +20,16 @@ interface Candidate extends HandResult { label: string }
 let fileset: ReturnType<typeof FilesetResolver.forVisionTasks> | null = null;
 const vision = () => (fileset ??= FilesetResolver.forVisionTasks(`${ASSETS}/wasm`));
 
-/** The GPU where WebGL allows it, else the CPU (slower, but works everywhere). */
-async function withDelegate<T>(make: (delegate: "GPU" | "CPU") => Promise<T>): Promise<T> {
+export type Delegate = "GPU" | "CPU";
+
+/** The GPU where WebGL allows it, else the CPU (slower, but works everywhere); or the one asked for. */
+async function withDelegate<T>(make: (delegate: Delegate) => Promise<T>, only?: Delegate): Promise<[T, Delegate]> {
+  if (only) return [await make(only), only];
   try {
-    return await make("GPU");
+    return [await make("GPU"), "GPU"];
   } catch (err) {
     console.warn("MediaPipe GPU delegate unavailable, using the CPU", err);
-    return make("CPU");
+    return [await make("CPU"), "CPU"];
   }
 }
 
@@ -68,30 +71,32 @@ export interface TrackerOptions {
   minConfidence?: number;
   /** "video" for a sequence of frames with rising timestamps; "image" for unrelated stills. */
   mode?: "video" | "image";
+  /** Force a delegate (for benchmarking); by default the GPU, falling back to the CPU. */
+  delegate?: Delegate;
 }
 
 export class Tracker {
   private lastTs = -1;
-  private constructor(readonly options: TrackerOptions, private pose: PoseLandmarker,
+  private constructor(readonly options: TrackerOptions, readonly delegate: Delegate, private pose: PoseLandmarker,
                       private hand: HandLandmarker | null) {}
 
   static async create(options: TrackerOptions): Promise<Tracker> {
     const fs = await vision();
     const runningMode = options.mode === "image" ? "IMAGE" : "VIDEO";
     const c = options.minConfidence ?? 0.5;
-    const [pose, hand] = await Promise.all([
+    const [[pose, delegate], hand] = await Promise.all([
       withDelegate(delegate => PoseLandmarker.createFromOptions(fs, {
         baseOptions: { modelAssetPath: `${ASSETS}/models/pose_landmarker_${options.quality}.task`, delegate },
         runningMode, numPoses: 1,
         minPoseDetectionConfidence: c, minPosePresenceConfidence: c, minTrackingConfidence: c,
-      })),
+      }), options.delegate),
       options.hands ? withDelegate(delegate => HandLandmarker.createFromOptions(fs, {
         baseOptions: { modelAssetPath: `${ASSETS}/models/hand_landmarker.task`, delegate },
         runningMode, numHands: 2,
         minHandDetectionConfidence: c, minHandPresenceConfidence: c, minTrackingConfidence: c,
-      })) : Promise.resolve(null),
+      }), options.delegate).then(([h]) => h) : Promise.resolve(null),
     ]);
-    return new Tracker(options, pose, hand);
+    return new Tracker(options, delegate, pose, hand);
   }
 
   /** Tracks one frame. `timestampMs` is needed in video mode and must keep rising. */

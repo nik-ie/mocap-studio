@@ -50,6 +50,17 @@ pnpm build             # static site in build/
 
 Browsers only share a camera with a secure page: `localhost`, or HTTPS anywhere else.
 
+### Measuring
+
+The numbers in the report come from two tools:
+
+- **Settings → Benchmark** (`/settings/benchmark`) runs on the device in front of you. It times each
+  model and delegate per frame, live tracking from start to finish, loading, and the solver and
+  exporters. Then it gives you the results as JSON.
+- **`pnpm evaluate`** scores saved takes (`src/lib/mocap/evaluate.ts`) on coverage, jitter before and after
+  clean-up, how much bone lengths vary, and how closely the rig fits the landmarks. Point it at a folder of
+  takes exported as JSON: `TAKES=path/to/takes pnpm evaluate`.
+
 ### Hosting
 
 `Dockerfile` builds the site and serves it with nginx on port 8080; `compose.yaml` runs it:
